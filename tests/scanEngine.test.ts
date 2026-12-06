@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, writeFile, rm, readdir } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { parseEpisodeName, scanLibrary } from '../src/main/scanEngine'
+import { looksLikeBonusContent, mapWithConcurrency, parseEpisodeName, scanLibrary } from '../src/main/scanEngine'
 
 const tempRoots: string[] = []
 
@@ -48,6 +48,66 @@ describe('parseEpisodeName', () => {
   it('marca como ambíguos dois possíveis episódios no mesmo nível de confiança', () => {
     const parsed = parseEpisodeName('Anime 01 [release] 02 [release]')
     expect(parsed.status).toBe('ambiguous')
+  })
+
+  it.each([
+    ['[SubsPlease] Sousou no Frieren - 05 (1080p) [ABCD1234]', 5, null],
+    ['Frieren - 12 (1080p)', 12, null],
+    ['[Erai-raws] Frieren - 13v2 [1080p][Multiple Subtitle]', 13, null],
+    ['Frieren - 16 - The Hero\'s Party', 16, null],
+    ['Frieren_Ep17_[720p]', 17, null],
+    ['Frieren.E14.1080p.WEB', 14, null],
+    ['Frieren #08', 8, null],
+    ['[Group] Frieren [09] [BD 1080p]', 9, null],
+    ['Mob Psycho 100 - 05 (1080p)', 5, null],
+    ['Kaiju No. 8 - 03 [1080p]', 3, null],
+    ['[SubsPlease] Spy x Family S2 - 05 (1080p) [HASH1234]', 5, 2],
+    ['Shingeki no Kyojin 2nd Season - 07 [720p]', 7, 2],
+    ['Show Season 3 - 04 [x265]', 4, 3]
+  ])('reconhece o formato comum "%s"', (name, episode, season) => {
+    const parsed = parseEpisodeName(name)
+    expect(parsed.status).toBe('identified')
+    expect(parsed.episode).toBe(episode)
+    expect(parsed.season).toBe(season)
+  })
+
+  it.each([
+    ['Frieren 1x15', 1, 15],
+    ['Show_S01E03_1080p', 1, 3],
+    ['Show S02.E07 [WEB]', 2, 7],
+    ['Show S01E05v2 [1080p]', 1, 5]
+  ])('reconhece temporada e episódio explícitos em "%s"', (name, season, episode) => {
+    const parsed = parseEpisodeName(name)
+    expect(parsed).toMatchObject({ status: 'identified', season, episode, confidence: 'alta', explicitMarker: true })
+  })
+
+  it('não confunde 1920x1080 nem codecs com o padrão NxNN', () => {
+    expect(parseEpisodeName('Anime 1920x1080 x265').status).toBe('review')
+  })
+
+  it('não lê o número da temporada como episódio', () => {
+    const parsed = parseEpisodeName('Anime Season 2 [BD Batch]')
+    expect(parsed.status).toBe('review')
+    expect(parsed.episode).toBeNull()
+    expect(parsed.season).toBe(2)
+  })
+
+  it('marca temporadas conflitantes no nome como ambíguas', () => {
+    expect(parseEpisodeName('Anime S2 Season 3 - 01').status).toBe('ambiguous')
+  })
+
+  it('ignora números de resolução isolados entre colchetes', () => {
+    expect(parseEpisodeName('Anime Movie [720]').status).toBe('review')
+  })
+})
+
+describe('looksLikeBonusContent', () => {
+  it.each(['Frieren NCOP1 [1080p]', 'Frieren - NCED [BD]', 'Frieren Creditless Opening', 'Frieren PV2', 'Frieren - Trailer'])('detecta extra em "%s"', (name) => {
+    expect(looksLikeBonusContent(name)).toBe(true)
+  })
+
+  it.each(['One Piece - 1071 [1080p]', 'Frieren - 05 (1080p)', '[OP-Subs] Frieren - 01'])('não marca episódio comum "%s" como extra', (name) => {
+    expect(looksLikeBonusContent(name)).toBe(false)
   })
 })
 
@@ -115,6 +175,54 @@ describe('scanLibrary', () => {
     expect(result.rows.map((row) => row.episode).sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([2, 3])
   })
 
+  it('uses the filename marker inside a generic Specials folder instead of reporting a conflict', async () => {
+    const temp = await makeTempRoot()
+    const source = path.join(temp, 'Example Anime')
+    await mkdir(path.join(source, 'Specials'), { recursive: true })
+    await writeFile(path.join(source, 'Specials', 'Example Anime OVA 01.mkv'), 'ova-one')
+    await writeFile(path.join(source, 'Specials', 'Example Anime - 02 [1080p].mkv'), 'special-two')
+
+    const result = await scanLibrary(source)
+    const byName = new Map(result.rows.map((row) => [row.originalName, row]))
+    expect(byName.get('Example Anime OVA 01.mkv')).toMatchObject({ contentKind: 'special', status: 'identified', specialLabel: 'OVA 01' })
+    expect(byName.get('Example Anime - 02 [1080p].mkv')).toMatchObject({ contentKind: 'special', status: 'identified', specialLabel: 'Special 02' })
+  })
+
+  it('does not treat a release group tag as a special marker', async () => {
+    const temp = await makeTempRoot()
+    const source = path.join(temp, 'Example Anime')
+    await mkdir(source, { recursive: true })
+    await writeFile(path.join(source, '[SP-Subs] Example Anime - 04 [1080p].mkv'), 'video')
+
+    const result = await scanLibrary(source)
+    expect(result.rows[0]).toMatchObject({ contentKind: 'episode', status: 'identified', season: 1, episode: 4 })
+  })
+
+  it('flags creditless openings and endings for review instead of guessing an episode', async () => {
+    const temp = await makeTempRoot()
+    const source = path.join(temp, 'Example Anime')
+    await mkdir(source, { recursive: true })
+    await writeFile(path.join(source, 'Example Anime - NCOP1 [1080p].mkv'), 'ncop')
+    await writeFile(path.join(source, 'Example Anime - 01 [1080p].mkv'), 'episode')
+
+    const result = await scanLibrary(source)
+    const ncop = result.rows.find((row) => row.originalName.includes('NCOP'))!
+    expect(ncop.status).toBe('review')
+    expect(ncop.episode).toBeNull()
+    expect(ncop.method).toContain('Conteúdo extra')
+    expect(result.warnings.some((warning) => warning.includes('extras'))).toBe(true)
+  })
+
+  it('reads the season from SubsPlease style names and checks it against the folder', async () => {
+    const temp = await makeTempRoot()
+    const source = path.join(temp, 'Spy x Family')
+    await mkdir(path.join(source, 'Season 02'), { recursive: true })
+    await writeFile(path.join(source, 'Season 02', '[SubsPlease] Spy x Family S2 - 05 (1080p) [ABCD1234].mkv'), 'video')
+
+    const result = await scanLibrary(source)
+    expect(result.rows[0]).toMatchObject({ status: 'identified', season: 2, episode: 5, outputRelativePath: 'Season 02/Spy x Family S02E05.mkv' })
+  })
+
   it('keeps a possible movie for manual confirmation instead of guessing an episode', async () => {
     const temp = await makeTempRoot()
     const source = path.join(temp, 'Example Anime')
@@ -154,5 +262,22 @@ describe('scanLibrary', () => {
     await writeFile(path.join(source, 'Anime S01E01.mkv'), 'video')
 
     await expect(scanLibrary(source)).rejects.toThrow('origem parece estar dentro de uma pasta [Jellyfin]')
+  })
+})
+
+describe('mapWithConcurrency', () => {
+  it('preserves order and never exceeds the concurrency limit', async () => {
+    let active = 0
+    let peak = 0
+    const values = Array.from({ length: 25 }, (_, index) => index)
+    const result = await mapWithConcurrency(values, 4, async (value) => {
+      active += 1
+      peak = Math.max(peak, active)
+      await new Promise((resolve) => setTimeout(resolve, (value % 3) * 2))
+      active -= 1
+      return value * 2
+    })
+    expect(result).toEqual(values.map((value) => value * 2))
+    expect(peak).toBeLessThanOrEqual(4)
   })
 })

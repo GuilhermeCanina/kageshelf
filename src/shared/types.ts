@@ -1,8 +1,12 @@
 import type { AniListAnime, AniListSearchResponse, StoredAniListAssociation } from './anilistTypes'
 
 export type Confidence = 'alta' | 'média' | 'baixa'
-export type RowStatus = 'identified' | 'review' | 'ambiguous' | 'conflict'
-export type ContentKind = 'episode' | 'special' | 'movie'
+export type RowStatus = 'identified' | 'review' | 'ambiguous' | 'conflict' | 'excluded'
+/**
+ * What a video is. `excluded` is only produced by a manual correction and means
+ * "leave this file out of the organization plan" (extras, samples, duplicates).
+ */
+export type ContentKind = 'episode' | 'special' | 'movie' | 'excluded'
 export type MediaFileKind = 'video' | 'subtitle'
 export type PlanItemStatus = 'ready' | 'review' | 'conflict' | 'pending'
 
@@ -139,6 +143,8 @@ export interface OrganizationPlan {
   /** Small summary used by the UI to show that the target already contains media. */
   destinationLibrarySummary?: { total: number; videos: number; subtitles: number; duplicateEpisodeIdentities: number }
   items: OrganizationPlanItem[]
+  /** Source videos (and their paired subtitles) manually excluded from this plan. */
+  excludedRelativePaths?: string[]
   summary: OrganizationPlanSummary
   warnings: string[]
   validation: OrganizationPlanValidation | null

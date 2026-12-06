@@ -95,8 +95,13 @@ function errorMessage(status: number, payload: AniListPayload): string {
 
 async function waitForRequestSlot(): Promise<void> {
   const scheduledSlot = requestSlotQueue.then(async () => {
-    const waitMs = Math.max(0, lastRequestAt + MIN_REQUEST_INTERVAL_MS - Date.now())
-    if (waitMs > 0) await new Promise<void>((resolve) => setTimeout(resolve, waitMs))
+    // Timers may fire a millisecond early relative to Date.now(), so keep
+    // waiting until the full interval has really elapsed.
+    let waitMs = lastRequestAt + MIN_REQUEST_INTERVAL_MS - Date.now()
+    while (waitMs > 0) {
+      await new Promise<void>((resolve) => setTimeout(resolve, waitMs))
+      waitMs = lastRequestAt + MIN_REQUEST_INTERVAL_MS - Date.now()
+    }
     lastRequestAt = Date.now()
   })
 

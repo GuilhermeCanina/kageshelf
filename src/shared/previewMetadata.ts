@@ -40,6 +40,7 @@ export function destinationFolderNameFromPath(inputPath: string): string {
 }
 
 function rowStatusLabel(status: RowStatus, manuallyCorrected: boolean): string {
+  if (status === 'excluded') return 'Ignorado'
   if (status === 'conflict') return 'Conflito'
   if (status === 'ambiguous') return 'Ambíguo'
   if (status === 'review') return 'Revisar'
@@ -53,7 +54,7 @@ function isGeneratedWarning(warning: string): boolean {
 }
 
 function outputPathForRow(row: PreviewRow, seriesName: string, year: number | null): string | null {
-  if (row.status !== 'identified') return null
+  if (row.status !== 'identified' || row.contentKind === 'excluded') return null
   const safeTitle = safeSeriesName(seriesName)
 
   if (row.contentKind === 'movie') {
@@ -85,10 +86,13 @@ export function revalidatePreview(
   year: number | null = null
 ): ScanResult {
   const rows = base.rows.map((row) => {
-    const status = row.manuallyCorrected ? 'identified' : (row.detectedStatus ?? row.status)
-    const note = row.manuallyCorrected
-      ? `Correção manual salva localmente (${row.contentKind === 'movie' ? 'filme' : row.contentKind === 'special' ? 'especial' : `temporada ${row.season}, episódio ${row.episode}`}).`
-      : (row.detectedNote ?? row.note)
+    const excluded = row.manuallyCorrected && row.contentKind === 'excluded'
+    const status: RowStatus = excluded ? 'excluded' : row.manuallyCorrected ? 'identified' : (row.detectedStatus ?? row.status)
+    const note = excluded
+      ? 'Ignorado manualmente: este arquivo e suas legendas não entram no plano.'
+      : row.manuallyCorrected
+        ? `Correção manual salva localmente (${row.contentKind === 'movie' ? 'filme' : row.contentKind === 'special' ? 'especial' : `temporada ${row.season}, episódio ${row.episode}`}).`
+        : (row.detectedNote ?? row.note)
     const staged: PreviewRow = {
       ...row,
       status,
@@ -131,11 +135,10 @@ export function revalidatePreview(
   }
 
   const staticWarnings = base.warnings.filter((warning) => !isGeneratedWarning(warning))
-  const reviewCount = rows.filter((row) => row.status !== 'identified').length
-  const conflictCount = rows.filter((row) => row.status === 'conflict').length
-  if (reviewCount > 0) staticWarnings.push(`${reviewCount} vídeo(s) precisam de revisão; não devem ser organizados automaticamente.`)
-  if (conflictCount > 0) staticWarnings.push(`Há ${conflictCount} conflito(s) de episódio ou destino; resolva-os antes de qualquer organização.`)
-  if (rows.every((row) => row.status !== 'identified')) staticWarnings.push('Nenhum vídeo está pronto para uma futura etapa de organização.')
+  const counts = countPreviewRows(rows)
+  if (counts.needsReview > 0) staticWarnings.push(`${counts.needsReview} vídeo(s) precisam de revisão; não devem ser organizados automaticamente.`)
+  if (counts.conflict > 0) staticWarnings.push(`Há ${counts.conflict} conflito(s) de episódio ou destino; resolva-os antes de qualquer organização.`)
+  if (counts.identified === 0) staticWarnings.push('Nenhum vídeo está pronto para uma futura etapa de organização.')
 
   return {
     ...base,
@@ -145,6 +148,25 @@ export function revalidatePreview(
     rows,
     warnings: [...new Set(staticWarnings)]
   }
+}
+
+export interface PreviewRowCounts {
+  identified: number
+  /** Rows that still block a plan: review, ambiguous or conflict. */
+  needsReview: number
+  conflict: number
+  excluded: number
+}
+
+export function countPreviewRows(rows: PreviewRow[]): PreviewRowCounts {
+  const counts: PreviewRowCounts = { identified: 0, needsReview: 0, conflict: 0, excluded: 0 }
+  for (const row of rows) {
+    if (row.status === 'identified') counts.identified += 1
+    else if (row.status === 'excluded') counts.excluded += 1
+    else counts.needsReview += 1
+    if (row.status === 'conflict') counts.conflict += 1
+  }
+  return counts
 }
 
 /** Applies only corrections that still match the same file signature. Stale decisions are ignored. */
@@ -169,10 +191,10 @@ export function applyEpisodeCorrectionsToPreview(base: ScanResult, corrections: 
       ...row,
       contentKind: correction.contentKind,
       specialLabel: correction.specialLabel ?? (correction.contentKind === 'special' ? row.specialLabel ?? null : null),
-      season: correction.season,
-      episode: correction.episode,
+      season: correction.contentKind === 'excluded' ? null : correction.season,
+      episode: correction.contentKind === 'excluded' ? null : correction.episode,
       manuallyCorrected: true,
-      method: 'Correção manual salva',
+      method: correction.contentKind === 'excluded' ? 'Ignorado manualmente' : 'Correção manual salva',
       note: 'Correção manual recuperada do armazenamento local.'
     }
   })

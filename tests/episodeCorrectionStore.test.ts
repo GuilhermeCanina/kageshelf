@@ -36,6 +36,13 @@ describe('episode correction store', () => {
     expect(loaded[0]).toMatchObject({ relativePath: correction.relativePath, contentKind: 'episode', season: 2, episode: 7 })
   })
 
+  it('persists an exclusion without season or episode numbers', async () => {
+    const { database, root } = await setup()
+    await saveStoredEpisodeCorrection(database, path.join(root, 'source'), { ...correction, contentKind: 'excluded', season: 3, episode: 9 })
+    const loaded = await getStoredEpisodeCorrections(database, path.join(root, 'source'))
+    expect(loaded[0]).toMatchObject({ contentKind: 'excluded', season: null, episode: null })
+  })
+
   it('replaces a correction for the same relative path instead of duplicating it', async () => {
     const { database, root } = await setup()
     const source = path.join(root, 'source')
