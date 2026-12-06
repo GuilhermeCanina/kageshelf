@@ -11,8 +11,10 @@ KageShelf helps you turn a folder of downloaded episodes into a reviewable, Jell
 ## Features
 
 - **Local library scanning** for supported video files and matching subtitle sidecars.
+- **Episode detection for common release names**, such as `[Group] Title - 05 (1080p) [HASH]`, `Title S2 - 05`, `Title 2nd Season - 05`, `S01E05`, `1x05`, `13v2`, `E14`, `Ep17` and `Specials/Title OVA 01`. Creditless openings/endings, PVs and trailers are flagged instead of being guessed as episodes.
 - **AniList metadata lookup** with explicit, manual association saved locally.
-- **Episode corrections** for cases where automatic filename detection needs help.
+- **Episode corrections** for cases where automatic filename detection needs help, with a guided "next pending file" review flow.
+- **Ignore files** that should not be organized (extras, samples, duplicates); they and their paired subtitles stay out of the plan.
 - **Reviewable organization plans** with proposed paths and destination-conflict checks before any copy begins.
 - **Verified copying** using SHA-256 checks, with the source files left untouched.
 - **Execution history and recovery** including cancellation, resume, and guarded rollback of files the app can prove it created.
@@ -36,6 +38,16 @@ Windows binaries are not code-signed, so Windows SmartScreen or antivirus softwa
 - Schedule concurrent AniList requests to respect the minimum start interval.
 - Strengthen IPC frame validation and reduce GitHub Actions permissions to the minimum required.
 - Prevent conflicting interface operations while an organization execution is active.
+
+## Unreleased
+
+- Rewrite filename episode detection: release blocks in brackets or parentheses are discarded first, version tags (`v2`) are ignored, and `E14`, `Ep17_`, `#08`, `1x05`, `S01.E05`, `Title - 16 - Episode Title`, `[05]` and season hints (`S2`, `Season 2`, `2nd Season`) are recognized.
+- Fix files inside a generic `Specials/` folder being reported as ambiguous when the name carries its own marker (e.g. `OVA 01`), and ignore release-group tags such as `[SP-Subs]` when looking for special markers.
+- Allow ignoring a file during review, so a single extra no longer blocks the approval of the whole plan.
+- Read file metadata concurrently during scans.
+- Make the AniList request limiter robust to timers that fire slightly early.
+- Interface: workflow indicator, keyboard navigation in the preview table, review queue with "next pending file", filter cards, in-app confirmation dialogs, wrapped plan reasons, percentage progress bars, recognized-format reference in Settings and an error screen instead of a blank window. The version shown in the app now comes from `package.json`.
+- Split the renderer into page and component modules.
 
 ## Development
 

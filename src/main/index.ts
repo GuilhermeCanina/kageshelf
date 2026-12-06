@@ -70,7 +70,7 @@ function createWindow(): void {
     height: 980,
     minWidth: 1120,
     minHeight: 720,
-    title: 'KageShelf 1.0.1',
+    title: `KageShelf ${app.getVersion()}`,
     backgroundColor: '#0b0e14',
     show: false,
     webPreferences: {
