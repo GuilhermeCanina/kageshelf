@@ -36,6 +36,8 @@ export function episodeCode(row: Pick<PreviewRow, 'contentKind' | 'season' | 'ep
 
 export function formatAniListValue(value: string | null): string {
   if (!value) return 'Não informado'
+  // Short codes such as TV, OVA and ONA read better as acronyms.
+  if (/^[A-Z]{2,3}$/.test(value)) return value
   const spaced = value.replace(/_/g, ' ').toLocaleLowerCase('pt-BR')
   return spaced.charAt(0).toLocaleUpperCase('pt-BR') + spaced.slice(1)
 }

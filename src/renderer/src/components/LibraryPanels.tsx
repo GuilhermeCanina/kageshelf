@@ -1,38 +1,52 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, ExternalLink } from 'lucide-react'
 import type { AniListAnime } from '../../../shared/anilistTypes'
 import type { ScanResult } from '../../../shared/types'
 import { formatAniListValue, formatBytes } from '../lib/format'
 
-export function SeriesSection({ result, anime }: { result: ScanResult; anime: AniListAnime | null }) {
-  const cover = anime?.coverImage.large ?? anime?.coverImage.extraLarge ?? null
+interface SeriesHeroProps {
+  result: ScanResult
+  anime: AniListAnime | null
+  identified: number
+  pending: number
+  actions: ReactNode
+  paths: ReactNode
+}
+
+/** Series header: cover, title and progress, over a blurred copy of the artwork. */
+export function SeriesHero({ result, anime, identified, pending, actions, paths }: SeriesHeroProps) {
+  const cover = anime?.coverImage.extraLarge ?? anime?.coverImage.large ?? null
+  const backdrop = anime?.bannerImage ?? cover
   const title = anime?.title.romaji ?? anime?.title.english ?? result.seriesName
+  const total = Math.max(1, identified + pending)
+  const year = anime?.startDate?.year ?? anime?.seasonYear
   return (
-    <section className="pane-section series">
-      <div className="section-head"><h3>Série</h3></div>
-      <div className="series-row">
-        {cover && <img className="series-cover" src={cover} alt="" onError={(event) => { event.currentTarget.style.display = 'none' }} />}
-        <div>
-          <p className="file-title">{title}</p>
-          <dl className="props">
+    <section className="hero">
+      {backdrop && <img className="hero-backdrop" src={backdrop} alt="" aria-hidden="true" onError={(event) => { event.currentTarget.style.display = 'none' }} />}
+      <div className="hero-body">
+        <div className="hero-cover">
+          {cover ? <img src={cover} alt={`Capa de ${title}`} onError={(event) => { event.currentTarget.style.display = 'none' }} /> : <span aria-hidden="true">{title.trim().charAt(0).toUpperCase() || '?'}</span>}
+        </div>
+        <div className="hero-info">
+          <h1>{title}</h1>
+          <div className="hero-meta">
             {anime ? (
               <>
-                <dt>Ano</dt><dd>{anime.startDate?.year ?? anime.seasonYear ?? '—'}</dd>
-                <dt>Episódios</dt><dd>{anime.episodes ?? '—'}</dd>
-                <dt>Formato</dt><dd>{formatAniListValue(anime.format)}</dd>
-                <dt>AniList</dt><dd>#{anime.id}</dd>
+                {year && <span>{year}</span>}
+                {anime.format && <span>{formatAniListValue(anime.format)}</span>}
+                {anime.episodes != null && <span>{anime.episodes} episódios</span>}
               </>
-            ) : (
-              <>
-                <dt>Vídeos</dt><dd>{result.videoCount}</dd>
-                <dt>Legendas</dt><dd>{result.subtitleCount}</dd>
-                <dt>Tamanho</dt><dd>{formatBytes(result.totalVideoBytes)}</dd>
-                <dt>AniList</dt><dd>não associado</dd>
-              </>
-            )}
-          </dl>
+            ) : <span>Sem AniList</span>}
+            <span>{result.videoCount} vídeo(s) · {result.subtitleCount} legenda(s) · {formatBytes(result.totalVideoBytes)}</span>
+          </div>
+          <div className="hero-progress" title={`${identified} de ${identified + pending} prontos`}>
+            <div className="hero-progress-track"><span style={{ width: `${(identified / total) * 100}%` }} /></div>
+            <span>{pending > 0 ? <><b>{identified}</b> de {identified + pending} prontos · <em>{pending} para revisar</em></> : <><b>{identified}</b> prontos para o plano</>}</span>
+          </div>
         </div>
+        <div className="hero-actions">{actions}</div>
       </div>
+      <div className="hero-paths">{paths}</div>
     </section>
   )
 }

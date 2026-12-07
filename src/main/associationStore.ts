@@ -66,8 +66,10 @@ function validateAnime(value: unknown): AniListAnime {
     },
     coverImage: {
       large: safeUrl(cover.large),
-      extraLarge: safeUrl(cover.extraLarge)
+      extraLarge: safeUrl(cover.extraLarge),
+      color: typeof cover.color === 'string' && /^#[0-9a-f]{6}$/i.test(cover.color) ? cover.color.toLowerCase() : null
     },
+    bannerImage: safeUrl(input.bannerImage),
     startDate: startDate && typeof startDate === 'object' ? { year: nullableNumber(year) } : null,
     seasonYear: nullableNumber(input.seasonYear),
     episodes: nullableNumber(episodes),

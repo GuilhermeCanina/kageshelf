@@ -62,7 +62,7 @@ export function PreviewTable({ result, rows, selectedId, search, filter, onSearc
   const filters: Array<[PreviewFilter, string]> = [['all', 'Todos'], ['review', 'Revisar'], ['conflict', 'Conflitos'], ['identified', 'Prontos'], ['excluded', 'Ignorados']]
 
   return (
-    <section className="list-pane">
+    <section className="list-card">
       <div className="list-toolbar">
         <div className="segmented" role="group" aria-label="Filtrar arquivos">
           {filters.map(([key, label]) => (

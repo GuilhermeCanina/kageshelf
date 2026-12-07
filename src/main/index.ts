@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -71,8 +71,7 @@ function createWindow(): void {
     minWidth: 960,
     minHeight: 600,
     title: `KageShelf ${app.getVersion()}`,
-    // Match the renderer's window colour for the OS theme to avoid a flash on load.
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#202020' : '#f3f3f3',
+    backgroundColor: '#0e0e10',
     show: false,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.cjs'),

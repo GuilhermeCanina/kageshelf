@@ -26,7 +26,8 @@ const SEARCH_QUERY = `
       media(search: $search, type: ANIME, sort: SEARCH_MATCH) {
         id
         title { romaji english native userPreferred }
-        coverImage { large extraLarge }
+        coverImage { large extraLarge color }
+        bannerImage
         startDate { year }
         seasonYear
         episodes
@@ -50,6 +51,10 @@ function nullableNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
+function hexColor(value: unknown): string | null {
+  return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : null
+}
+
 function mapAnime(value: unknown): AniListAnime | null {
   const media = asRecord(value)
   if (!media || typeof media.id !== 'number') return null
@@ -68,8 +73,10 @@ function mapAnime(value: unknown): AniListAnime | null {
     },
     coverImage: {
       large: nullableString(coverImage?.large),
-      extraLarge: nullableString(coverImage?.extraLarge)
+      extraLarge: nullableString(coverImage?.extraLarge),
+      color: hexColor(coverImage?.color)
     },
+    bannerImage: nullableString(media.bannerImage),
     startDate: startDate ? { year: nullableNumber(startDate.year) } : null,
     seasonYear: nullableNumber(media.seasonYear),
     episodes: nullableNumber(media.episodes),

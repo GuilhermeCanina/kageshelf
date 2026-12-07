@@ -48,7 +48,7 @@ Windows binaries are not code-signed, so Windows SmartScreen or antivirus softwa
 - Make the AniList request limiter robust to timers that fire slightly early.
 - Interface: keyboard navigation in the file list, "next pending file" during review, status filters, in-app confirmation dialogs, percentage progress bars, recognized-format reference in Settings and an error screen instead of a blank window. The version shown in the app now comes from `package.json`.
 - Split the renderer into page and component modules.
-- Desktop-utility layout: tabs, a toolbar with the source and destination folders, a file list with an inspector pane and a status bar, using the system font and following the light or dark OS theme.
+- New dark interface: sidebar navigation, a series header with the AniList cover over a blurred backdrop and an identification progress bar, rounded file list with status pills and a side panel for corrections, AniList and the destination tree. The accent colour follows the cover colour of the associated AniList entry (now fetched together with the banner image).
 
 ## Development
 

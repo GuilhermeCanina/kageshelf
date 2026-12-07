@@ -2,17 +2,12 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AlertTriangle, CheckCircle2, CircleSlash, HelpCircle, XCircle } from 'lucide-react'
 import type { PreviewRow } from '../../../shared/types'
 import { percent } from '../lib/format'
+import { InfoBar } from './Shell'
 
 type AlertTone = 'error' | 'info' | 'success'
 
 export function Alert({ tone, title, children, onClose }: { tone: AlertTone; title?: string; children: ReactNode; onClose?: () => void }) {
-  const className = tone === 'success' ? 'ok' : tone
-  return (
-    <div className={`infobar infobar-${className}`} role={tone === 'error' ? 'alert' : 'status'}>
-      <div className="infobar-text">{title && <b>{title}: </b>}{children}</div>
-      {onClose && <button className="infobar-close" onClick={onClose} aria-label="Fechar aviso">×</button>}
-    </div>
-  )
+  return <InfoBar tone={tone === 'success' ? 'ok' : tone} onClose={onClose}>{title && <b>{title}. </b>}{children}</InfoBar>
 }
 
 export function ProgressBar({ done, total, label }: { done: number; total: number; label: string }) {

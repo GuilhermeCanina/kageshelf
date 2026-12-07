@@ -1,18 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { FolderOpen } from 'lucide-react'
+import { ArrowRight, FolderOpen, FolderSearch, RefreshCw } from 'lucide-react'
+import type { CSSProperties } from 'react'
 import type { EpisodeCorrection, ExecutionHistoryEntry, ExecutionProgress, ExecutionResult, RollbackResult, ScanResult, PreviewRow, OrganizationPlan } from '../../shared/types'
 import type { AniListAnime } from '../../shared/anilistTypes'
 import { aniListYear, applyAniListMetadataToPreview, applyEpisodeCorrectionsToPreview, countPreviewRows, preferredAniListTitle, revalidatePreview } from '../../shared/previewMetadata'
 import { planBlockerMessages, planCanBeApproved, previewSignature } from '../../shared/organizationPlan'
 import { Alert, useConfirm } from './components/ui'
-import { EmptyPane, InfoBar, StatusBar, TabBar, Toolbar, type NavItem } from './components/Shell'
+import { InfoBar, Sidebar, type NavItem } from './components/Shell'
 import { filterPreviewRows, PreviewTable, rowNeedsReview, type PreviewFilter } from './components/PreviewTable'
 import { CorrectionPanel, type CorrectionDraft } from './components/CorrectionPanel'
-import { AniListPanel, DestinationTree, SeriesSection } from './components/LibraryPanels'
+import { AniListPanel, DestinationTree, SeriesHero } from './components/LibraryPanels'
 import { PlanPage, type PlanFilter } from './pages/PlanPage'
 import { HistoryPage } from './pages/HistoryPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { errorMessage, formatBytes } from './lib/format'
+import { accentFromHex } from './lib/accent'
 
 export default function App() {
   const [activeNav, setActiveNav] = useState<NavItem>('Arquivos')
@@ -664,86 +666,105 @@ export default function App() {
   if (result) navCounts['Arquivos'] = result.videoCount
   if (organizationPlan) navCounts['Plano'] = organizationPlan.summary.total
   const pathLocked = executionBusy
+  const accent = accentFromHex(selectedAnime?.coverImage.color)
+  const accentStyle = { '--accent': accent.accent, '--accent-soft': accent.soft, '--accent-line': accent.line } as CSSProperties
+
+  const pathFields = (
+    <>
+      <label className="path-field" htmlFor="sourcePath">
+        <span className="path-label">Origem</span>
+        <input id="sourcePath" value={sourcePath} disabled={pathLocked} onChange={(event) => { invalidateAnalysisRequest(); setSourcePath(event.target.value); setDestinationPath(''); setDestinationIsAutomatic(true); resetSourceContext() }} onKeyDown={(event) => { if (event.key === 'Enter' && sourcePath.trim() && !busy) void analyze() }} placeholder="Pasta com os episódios" spellCheck={false} />
+        <button className="icon-button" type="button" onClick={() => void pickSource()} disabled={pathLocked} title="Escolher pasta de origem" aria-label="Escolher pasta de origem"><FolderOpen size={15} aria-hidden="true" /></button>
+      </label>
+      <ArrowRight className="path-arrow" size={15} aria-hidden="true" />
+      <label className="path-field" htmlFor="destinationPath">
+        <span className="path-label">Destino</span>
+        <input id="destinationPath" value={destinationPath} disabled={pathLocked} onChange={(event) => { invalidateAnalysisRequest(); setDestinationPath(event.target.value); setDestinationIsAutomatic(false); setResult(null); setBaseResult(null); setSelectedRow(null) }} placeholder={destinationIsAutomatic ? 'Sugerido após a análise' : ''} spellCheck={false} />
+        <button className="icon-button" type="button" onClick={() => void pickDestination()} disabled={pathLocked} title="Escolher pasta de destino" aria-label="Escolher pasta de destino"><FolderOpen size={15} aria-hidden="true" /></button>
+      </label>
+    </>
+  )
 
   return (
-    <div className="app">
-      <TabBar active={activeNav} counts={navCounts} onNavigate={navigate} />
+    <div className="app" style={accentStyle}>
+      <Sidebar active={activeNav} counts={navCounts} onNavigate={navigate} />
 
-      {activeNav === 'Configurações' ? (
-        <SettingsPage />
-      ) : activeNav === 'Histórico' ? (
-        <HistoryPage
-          entries={executionHistory}
-          busy={historyBusy}
-          error={historyError}
-          executionError={executionError}
-          executionBusy={executionBusy}
-          rollbackBusy={rollbackBusy}
-          resumingRunId={historyActionRunId}
-          progress={executionProgress}
-          onRefresh={() => void refreshExecutionHistory()}
-          onResume={(entry) => void resumeHistoryExecution(entry)}
-          onRollback={(entry) => void rollbackHistoryExecution(entry)}
-          onCancelResume={(runId) => void window.kageShelf.cancelOrganizationExecution(runId)}
-          onDismissError={() => setHistoryError('')}
-          onDismissExecutionError={() => setExecutionError('')}
-        />
-      ) : activeNav === 'Plano' ? (
-        <PlanPage
-          hasPreview={Boolean(result)}
-          plan={organizationPlan}
-          planBusy={planBusy}
-          planError={planError}
-          planNotice={planNotice}
-          filter={planFilter}
-          previewIsCurrent={planPreviewIsCurrent}
-          blockers={planBlockers}
-          canApprove={canApproveCurrentPlan}
-          executionBusy={executionBusy}
-          executionProgress={executionProgress}
-          executionResult={executionResult}
-          executionError={executionError}
-          rollbackBusy={rollbackBusy}
-          rollbackResult={rollbackResult}
-          resumingRunId={historyActionRunId}
-          onFilterChange={setPlanFilter}
-          onGenerate={() => void generateOrganizationPlan()}
-          onRevalidate={() => void revalidateOrganizationPlan()}
-          onApprove={() => void approveOrganizationPlan()}
-          onExecute={() => void executeApprovedOrganizationPlan()}
-          onCancel={() => void cancelActiveExecution()}
-          onRollback={() => void rollbackLastExecution()}
-          onGoPreview={() => { setActiveNav('Arquivos'); if (result && rowCounts.needsReview > 0) setFilter('review') }}
-          onDismissPlanError={() => setPlanError('')}
-          onDismissPlanNotice={() => setPlanNotice('')}
-          onDismissExecutionError={() => setExecutionError('')}
-        />
-      ) : (
-        <div className="page">
-          <Toolbar>
-            <label className="path-field" htmlFor="sourcePath">
-              <span>Origem</span>
-              <input id="sourcePath" value={sourcePath} disabled={pathLocked} onChange={(event) => { invalidateAnalysisRequest(); setSourcePath(event.target.value); setDestinationPath(''); setDestinationIsAutomatic(true); resetSourceContext() }} onKeyDown={(event) => { if (event.key === 'Enter' && sourcePath.trim() && !busy) void analyze() }} placeholder="Pasta com os episódios" spellCheck={false} />
-              <button className="button button-browse" type="button" onClick={() => void pickSource()} disabled={pathLocked} title="Escolher pasta de origem" aria-label="Escolher pasta de origem"><FolderOpen size={14} aria-hidden="true" /></button>
-            </label>
-            <label className="path-field" htmlFor="destinationPath">
-              <span>Destino</span>
-              <input id="destinationPath" value={destinationPath} disabled={pathLocked} onChange={(event) => { invalidateAnalysisRequest(); setDestinationPath(event.target.value); setDestinationIsAutomatic(false); setResult(null); setBaseResult(null); setSelectedRow(null) }} placeholder={destinationIsAutomatic ? 'Sugerido após a análise' : ''} spellCheck={false} />
-              <button className="button button-browse" type="button" onClick={() => void pickDestination()} disabled={pathLocked} title="Escolher pasta de destino" aria-label="Escolher pasta de destino"><FolderOpen size={14} aria-hidden="true" /></button>
-            </label>
-            <button className="button button-primary" onClick={() => void analyze()} disabled={busy || executionBusy || !sourcePath.trim()}>{busy ? 'Analisando…' : result ? 'Analisar de novo' : 'Analisar'}</button>
-          </Toolbar>
+      <main className="main">
+        {activeNav === 'Configurações' ? (
+          <SettingsPage />
+        ) : activeNav === 'Histórico' ? (
+          <HistoryPage
+            entries={executionHistory}
+            busy={historyBusy}
+            error={historyError}
+            executionError={executionError}
+            executionBusy={executionBusy}
+            rollbackBusy={rollbackBusy}
+            resumingRunId={historyActionRunId}
+            progress={executionProgress}
+            onRefresh={() => void refreshExecutionHistory()}
+            onResume={(entry) => void resumeHistoryExecution(entry)}
+            onRollback={(entry) => void rollbackHistoryExecution(entry)}
+            onCancelResume={(runId) => void window.kageShelf.cancelOrganizationExecution(runId)}
+            onDismissError={() => setHistoryError('')}
+            onDismissExecutionError={() => setExecutionError('')}
+          />
+        ) : activeNav === 'Plano' ? (
+          <PlanPage
+            hasPreview={Boolean(result)}
+            plan={organizationPlan}
+            planBusy={planBusy}
+            planError={planError}
+            planNotice={planNotice}
+            filter={planFilter}
+            previewIsCurrent={planPreviewIsCurrent}
+            blockers={planBlockers}
+            canApprove={canApproveCurrentPlan}
+            executionBusy={executionBusy}
+            executionProgress={executionProgress}
+            executionResult={executionResult}
+            executionError={executionError}
+            rollbackBusy={rollbackBusy}
+            rollbackResult={rollbackResult}
+            resumingRunId={historyActionRunId}
+            onFilterChange={setPlanFilter}
+            onGenerate={() => void generateOrganizationPlan()}
+            onRevalidate={() => void revalidateOrganizationPlan()}
+            onApprove={() => void approveOrganizationPlan()}
+            onExecute={() => void executeApprovedOrganizationPlan()}
+            onCancel={() => void cancelActiveExecution()}
+            onRollback={() => void rollbackLastExecution()}
+            onGoPreview={() => { setActiveNav('Arquivos'); if (result && rowCounts.needsReview > 0) setFilter('review') }}
+            onDismissPlanError={() => setPlanError('')}
+            onDismissPlanNotice={() => setPlanNotice('')}
+            onDismissExecutionError={() => setExecutionError('')}
+          />
+        ) : result ? (
+          <div className="page">
+            <SeriesHero
+              result={result}
+              anime={selectedAnime}
+              identified={rowCounts.identified}
+              pending={rowCounts.needsReview}
+              paths={pathFields}
+              actions={(
+                <>
+                  <button className="button button-ghost" onClick={() => void analyze()} disabled={busy || executionBusy || !sourcePath.trim()} title="Ler a pasta de novo"><RefreshCw size={15} className={busy ? 'spin' : undefined} aria-hidden="true" /> {busy ? 'Analisando…' : 'Analisar'}</button>
+                  {organizationPlan && <button className="button button-ghost" onClick={() => setActiveNav('Plano')}>Abrir plano</button>}
+                  <button className="button button-primary" onClick={() => void generateOrganizationPlan()} disabled={planBusy || executionBusy}>{planBusy ? 'Gerando…' : organizationPlan ? 'Gerar plano de novo' : 'Gerar plano'} <ArrowRight size={15} aria-hidden="true" /></button>
+                </>
+              )}
+            />
 
-          {error && <Alert tone="error" title="Não foi possível analisar" onClose={() => setError('')}>{error}</Alert>}
-          {notice && !error && <Alert tone="info" onClose={() => setNotice('')}>{notice}</Alert>}
-          {result && pendingRows.length > 0 && !selectedRow && (
-            <InfoBar tone="warn" action={<button className="button button-small" onClick={() => selectNextPendingRow(result.rows, null)}>Revisar</button>}>
-              {pendingRows.length === 1 ? '1 arquivo precisa' : `${pendingRows.length} arquivos precisam`} de revisão antes de o plano poder ser aprovado.
-            </InfoBar>
-          )}
+            {error && <Alert tone="error" title="Não foi possível analisar" onClose={() => setError('')}>{error}</Alert>}
+            {notice && !error && <Alert tone="info" onClose={() => setNotice('')}>{notice}</Alert>}
+            {pendingRows.length > 0 && !selectedRow && (
+              <InfoBar tone="warn" action={<button className="button button-small" onClick={() => selectNextPendingRow(result.rows, null)}>Revisar agora</button>}>
+                {pendingRows.length === 1 ? '1 arquivo precisa' : `${pendingRows.length} arquivos precisam`} de revisão antes de o plano poder ser aprovado.
+              </InfoBar>
+            )}
 
-          {result ? (
-            <div className="split">
+            <div className="workspace">
               <PreviewTable
                 result={result}
                 rows={visibleRows}
@@ -770,7 +791,6 @@ export default function App() {
                     onError={setCorrectionError}
                   />
                 )}
-                <SeriesSection result={result} anime={selectedAnime} />
                 <AniListPanel
                   query={aniListQuery}
                   results={aniListResults}
@@ -796,33 +816,23 @@ export default function App() {
                 )}
               </aside>
             </div>
-          ) : (
-            <div className="split split-empty">
-              <EmptyPane
-                title="Nenhuma pasta analisada"
-                action={<button className="button button-primary" onClick={() => void pickSource()} disabled={pathLocked}>Escolher pasta…</button>}
-              >
-                Escolha a pasta de uma série para ver como os arquivos ficariam no Jellyfin. A origem não é alterada e nada é copiado sem a sua aprovação.
-              </EmptyPane>
-            </div>
-          )}
-
-          <StatusBar>
-            {result ? (
-              <>
-                <span>{result.videoCount} vídeo(s)</span>
-                <span>{result.subtitleCount} legenda(s)</span>
-                <span>{formatBytes(result.totalVideoBytes)}</span>
-                <span>{rowCounts.identified} pronto(s){rowCounts.needsReview > 0 ? `, ${rowCounts.needsReview} para revisar` : ''}{rowCounts.excluded > 0 ? `, ${rowCounts.excluded} ignorado(s)` : ''}</span>
-                {(search || filter !== 'all') && <span>mostrando {visibleRows.length}</span>}
-              </>
-            ) : <span>Pronto</span>}
-            <span className="statusbar-spacer" />
-            {organizationPlan && <button className="button button-small" onClick={() => setActiveNav('Plano')}>Abrir plano</button>}
-            <button className="button button-small button-primary" onClick={() => void generateOrganizationPlan()} disabled={!result || planBusy || executionBusy}>{planBusy ? 'Gerando…' : organizationPlan ? 'Gerar plano de novo' : 'Gerar plano'}</button>
-          </StatusBar>
-        </div>
-      )}
+          </div>
+        ) : (
+          <div className="page page-center">
+            <section className="start-card">
+              <div className="start-icon"><FolderSearch size={26} strokeWidth={1.8} aria-hidden="true" /></div>
+              <h1>Organizar uma série</h1>
+              <p>Escolha a pasta com os episódios. O KageShelf mostra como tudo ficaria no Jellyfin antes de copiar qualquer coisa — a origem nunca é alterada.</p>
+              <div className="start-paths">{pathFields}</div>
+              {error && <Alert tone="error" title="Não foi possível analisar" onClose={() => setError('')}>{error}</Alert>}
+              <div className="start-actions">
+                <button className="button button-ghost" onClick={() => void pickSource()} disabled={pathLocked}><FolderOpen size={15} aria-hidden="true" /> Escolher pasta</button>
+                <button className="button button-primary" onClick={() => void analyze()} disabled={busy || executionBusy || !sourcePath.trim()}>{busy ? 'Analisando…' : 'Analisar'} <ArrowRight size={15} aria-hidden="true" /></button>
+              </div>
+            </section>
+          </div>
+        )}
+      </main>
       {confirmDialog}
     </div>
   )

@@ -27,6 +27,15 @@ describe('AniList metadata mapping', () => {
     expect(result?.coverImage.extraLarge).toContain('test-cover-large')
   })
 
+  it('keeps the cover colour and banner only when they are well formed', () => {
+    const result = mapAniListAnimeForTest({ ...sampleMedia, coverImage: { ...sampleMedia.coverImage, color: '#E4A15D' }, bannerImage: 'https://s4.anilist.co/file/banner.jpg' })
+    expect(result?.coverImage.color).toBe('#e4a15d')
+    expect(result?.bannerImage).toContain('banner.jpg')
+    const malformed = mapAniListAnimeForTest({ ...sampleMedia, coverImage: { ...sampleMedia.coverImage, color: 'red; background:url(x)' } })
+    expect(malformed?.coverImage.color).toBeNull()
+    expect(malformed?.bannerImage).toBeNull()
+  })
+
   it('rejects malformed media records', () => {
     expect(mapAniListAnimeForTest(null)).toBeNull()
     expect(mapAniListAnimeForTest({ title: { romaji: 'No ID' } })).toBeNull()

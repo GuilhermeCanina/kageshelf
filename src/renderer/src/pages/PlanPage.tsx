@@ -1,7 +1,7 @@
-import { AlertTriangle, CheckCircle2, Clock, XCircle } from 'lucide-react'
+import { AlertTriangle, ArrowRight, CheckCircle2, ClipboardList, Clock, FolderSearch, XCircle } from 'lucide-react'
 import type { ExecutionProgress, ExecutionResult, OrganizationPlan, PlanItemStatus, RollbackResult } from '../../../shared/types'
 import { Alert, ProgressBar } from '../components/ui'
-import { EmptyPane, InfoBar, StatusBar, Toolbar } from '../components/Shell'
+import { EmptyPane, InfoBar, PageHeader } from '../components/Shell'
 import { formatBytes, formatDateTime, planStatusLabels } from '../lib/format'
 
 export type PlanFilter = 'all' | PlanItemStatus
@@ -65,17 +65,16 @@ export function PlanPage(props: PlanPageProps) {
 
   return (
     <div className="page">
-      <Toolbar>
-        <button className="button" onClick={props.onGenerate} disabled={!props.hasPreview || planBusy || executionBusy}>{planBusy ? 'Gerando…' : plan ? 'Gerar de novo' : 'Gerar plano'}</button>
-        <button className="button" onClick={props.onRevalidate} disabled={!plan || planBusy || executionBusy || !props.previewIsCurrent} title="Confere se os arquivos de origem e destino mudaram desde a geração">Revalidar</button>
-        <span className="toolbar-sep" />
-        <button className="button" onClick={props.onApprove} disabled={!plan || !props.canApprove || planBusy || executionBusy || approvedAndFresh} title={props.blockers.join(' ')}>{approvedAndFresh ? 'Aprovado' : 'Aprovar'}</button>
-        {executionBusy
-          ? <button className="button button-danger" onClick={props.onCancel}>{props.resumingRunId ? 'Cancelar retomada' : 'Cancelar cópia'}</button>
-          : <button className="button button-primary" onClick={props.onExecute} disabled={!canExecute}>Copiar arquivos</button>}
-        <span className="statusbar-spacer" />
-        {plan && <span className="toolbar-meta">Plano {plan.id.slice(0, 8)} · {formatDateTime(plan.generatedAt)}</span>}
-      </Toolbar>
+      <PageHeader
+        title="Plano de cópia"
+        meta={plan ? <>{plan.seriesName}{plan.aniListId ? ` · AniList #${plan.aniListId}` : ''} · {plan.summary.total} item(ns) · {formatBytes(plan.summary.totalBytes)} · gerado {formatDateTime(plan.generatedAt)}</> : 'Lista de cada cópia que será feita, conferida antes de executar.'}
+      >
+        {plan && <button className="button button-ghost" onClick={props.onGenerate} disabled={planBusy || executionBusy}>{planBusy ? 'Gerando…' : 'Gerar de novo'}</button>}
+        {plan && <button className="button button-ghost" onClick={props.onRevalidate} disabled={planBusy || executionBusy || !props.previewIsCurrent} title="Confere se os arquivos de origem e destino mudaram desde a geração">Revalidar</button>}
+        {plan && !approvedAndFresh && !executionResult && !executionBusy && <button className="button button-primary" onClick={props.onApprove} disabled={!props.canApprove || planBusy}>Aprovar plano</button>}
+        {executionBusy && <button className="button button-danger" onClick={props.onCancel}>{props.resumingRunId ? 'Cancelar retomada' : 'Cancelar cópia'}</button>}
+        {approvedAndFresh && !executionBusy && !executionResult && <button className="button button-primary" onClick={props.onExecute} disabled={!canExecute}>Copiar arquivos <ArrowRight size={15} aria-hidden="true" /></button>}
+      </PageHeader>
 
       {props.planError && <Alert tone="error" title="Plano não aprovado" onClose={props.onDismissPlanError}>{props.planError}</Alert>}
       {props.planNotice && !props.planError && !executionResult && !approvedAndFresh && <Alert tone="info" onClose={props.onDismissPlanNotice}>{props.planNotice}</Alert>}
@@ -94,15 +93,21 @@ export function PlanPage(props: PlanPageProps) {
           {executionResult && <> — {executionResult.copiedFiles} arquivo(s), {formatBytes(executionResult.copiedBytes)}</>}
           {props.rollbackResult && <> · Reversão: {props.rollbackResult.removedFiles} removido(s), {props.rollbackResult.skippedFiles} preservado(s)</>}
           {executionBusy && executionProgress && <> — {executionProgress.message}</>}
+          {executionBusy && executionProgress && (
+            <div className="banner-progress">
+              <ProgressBar done={executionProgress.bytesCopied} total={executionProgress.totalBytes} label="Progresso da cópia" />
+              <span>{executionProgress.completedFiles}/{executionProgress.totalFiles} · {formatBytes(executionProgress.bytesCopied)} de {formatBytes(executionProgress.totalBytes)}</span>
+            </div>
+          )}
         </InfoBar>
       )}
 
       {!props.hasPreview ? (
-        <div className="split split-empty"><EmptyPane title="Nada para planejar" action={<button className="button" onClick={props.onGoPreview}>Ir para Arquivos</button>}>Analise uma pasta na aba Arquivos primeiro.</EmptyPane></div>
+        <div className="page-center"><EmptyPane icon={<FolderSearch size={24} aria-hidden="true" />} title="Nada para planejar" action={<button className="button" onClick={props.onGoPreview}>Ir para Arquivos</button>}>Analise uma pasta na aba Arquivos primeiro.</EmptyPane></div>
       ) : !plan ? (
-        <div className="split split-empty"><EmptyPane title="Nenhum plano gerado" action={<button className="button button-primary" onClick={props.onGenerate} disabled={planBusy || executionBusy}>{planBusy ? 'Gerando…' : 'Gerar plano'}</button>}>O plano lista cada cópia que será feita, já com as correções e a associação do AniList, e confere conflitos no destino.</EmptyPane></div>
+        <div className="page-center"><EmptyPane icon={<ClipboardList size={24} aria-hidden="true" />} title="Nenhum plano gerado" action={<button className="button button-primary" onClick={props.onGenerate} disabled={planBusy || executionBusy}>{planBusy ? 'Gerando…' : 'Gerar plano'}</button>}>O plano lista cada cópia que será feita, já com as correções e a associação do AniList, e confere conflitos no destino.</EmptyPane></div>
       ) : (
-        <section className="list-pane">
+        <section className="list-card">
           <div className="list-toolbar">
             <div className="segmented" role="group" aria-label="Filtrar itens do plano">
               {filters.map(([key, label]) => (
@@ -142,22 +147,6 @@ export function PlanPage(props: PlanPageProps) {
         </section>
       )}
 
-      <StatusBar>
-        {plan ? (
-          <>
-            <span title={plan.sourcePath}>{plan.seriesName}{plan.aniListId ? ` · AniList #${plan.aniListId}` : ''}</span>
-            <span>{plan.summary.total} item(ns) · {formatBytes(plan.summary.totalBytes)}</span>
-            <span className="statusbar-path" title={plan.destinationPath}>→ {plan.destinationPath}</span>
-          </>
-        ) : <span>Sem plano</span>}
-        <span className="statusbar-spacer" />
-        {executionProgress && executionBusy && (
-          <>
-            <span>{executionProgress.completedFiles}/{executionProgress.totalFiles} · {formatBytes(executionProgress.bytesCopied)} de {formatBytes(executionProgress.totalBytes)}</span>
-            <ProgressBar done={executionProgress.bytesCopied} total={executionProgress.totalBytes} label="Progresso da cópia" />
-          </>
-        )}
-      </StatusBar>
     </div>
   )
 }

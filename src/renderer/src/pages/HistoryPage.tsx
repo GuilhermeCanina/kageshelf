@@ -1,6 +1,7 @@
 import type { ExecutionHistoryEntry, ExecutionProgress } from '../../../shared/types'
 import { Alert, ProgressBar } from '../components/ui'
-import { EmptyPane, InfoBar, StatusBar, Toolbar } from '../components/Shell'
+import { History, RefreshCw } from 'lucide-react'
+import { EmptyPane, InfoBar, PageHeader } from '../components/Shell'
 import { executionStatusLabels, executionStatusTone, formatBytes, formatDateTime } from '../lib/format'
 
 interface HistoryPageProps {
@@ -25,9 +26,9 @@ export function HistoryPage(props: HistoryPageProps) {
   const actionsDisabled = props.executionBusy || props.rollbackBusy
   return (
     <div className="page">
-      <Toolbar>
-        <button className="button" onClick={props.onRefresh} disabled={busy}>{busy ? 'Atualizando…' : 'Atualizar'}</button>
-      </Toolbar>
+      <PageHeader title="Histórico" meta={`${entries.length} execução(ões) registradas neste computador`}>
+        <button className="button button-ghost" onClick={props.onRefresh} disabled={busy}><RefreshCw size={15} className={busy ? 'spin' : undefined} aria-hidden="true" /> {busy ? 'Atualizando…' : 'Atualizar'}</button>
+      </PageHeader>
 
       {props.error && <Alert tone="error" onClose={props.onDismissError}>{props.error}</Alert>}
       {props.executionError && <Alert tone="error" onClose={props.onDismissExecutionError}>{props.executionError}</Alert>}
@@ -39,9 +40,9 @@ export function HistoryPage(props: HistoryPageProps) {
       )}
 
       {entries.length === 0 ? (
-        <div className="split split-empty"><EmptyPane title={busy ? 'Carregando…' : 'Nenhuma cópia feita ainda'}>{busy ? undefined : 'Cada execução fica registrada aqui, com opção de retomar ou reverter.'}</EmptyPane></div>
+        <div className="page-center"><EmptyPane icon={<History size={24} aria-hidden="true" />} title={busy ? 'Carregando…' : 'Nenhuma cópia feita ainda'}>{busy ? undefined : 'Cada execução fica registrada aqui, com opção de retomar ou reverter.'}</EmptyPane></div>
       ) : (
-        <section className="list-pane">
+        <section className="list-card">
           <div className="table-scroll">
             <table className="list history-list">
               <colgroup><col className="col-date" /><col className="col-name" /><col className="col-progress" /><col className="col-size" /><col className="col-state" /><col className="col-actions" /></colgroup>
@@ -77,9 +78,6 @@ export function HistoryPage(props: HistoryPageProps) {
         </section>
       )}
 
-      <StatusBar>
-        <span>{entries.length} execução(ões) registradas neste computador</span>
-      </StatusBar>
     </div>
   )
 }

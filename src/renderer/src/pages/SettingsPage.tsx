@@ -1,4 +1,5 @@
 import { APP_VERSION } from '../lib/format'
+import { PageHeader } from '../components/Shell'
 
 const recognizedExamples = [
   ['[Grupo] Título - 05 (1080p) [HASH]', 'Episódio 5'],
@@ -13,6 +14,7 @@ export function SettingsPage() {
   return (
     <div className="page">
       <div className="page-scroll">
+        <PageHeader title="Configurações" />
         <div className="settings">
           <section className="settings-group">
             <h2>Sobre</h2>
