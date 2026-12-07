@@ -2,6 +2,10 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import './styles.css'
+import { APP_VERSION } from './lib/format'
+
+// The page title becomes the window title, so keep the version in it.
+document.title = `KageShelf ${APP_VERSION}`
 
 /** Shows a recoverable message instead of a blank window if rendering fails. */
 class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { error: Error | null }> {
