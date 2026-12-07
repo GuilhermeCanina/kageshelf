@@ -46,9 +46,9 @@ Windows binaries are not code-signed, so Windows SmartScreen or antivirus softwa
 - Allow ignoring a file during review, so a single extra no longer blocks the approval of the whole plan.
 - Read file metadata concurrently during scans.
 - Make the AniList request limiter robust to timers that fire slightly early.
-- Interface: workflow indicator, keyboard navigation in the preview table, review queue with "next pending file", filter cards, in-app confirmation dialogs, wrapped plan reasons, percentage progress bars, recognized-format reference in Settings and an error screen instead of a blank window. The version shown in the app now comes from `package.json`.
+- Interface: keyboard navigation in the file list, "next pending file" during review, status filters, in-app confirmation dialogs, percentage progress bars, recognized-format reference in Settings and an error screen instead of a blank window. The version shown in the app now comes from `package.json`.
 - Split the renderer into page and component modules.
-- New visual identity ("sumi & hanko"): warm ink background, washi-paper text and a single vermilion seal accent; Shippori Mincho titles, IBM Plex Sans for the interface and IBM Plex Mono for paths and episode codes; numbered navigation, per-page kanji marks, ledger-style counters and a shelf illustration. All fonts are bundled locally (no network requests).
+- Desktop-utility layout: tabs, a toolbar with the source and destination folders, a file list with an inspector pane and a status bar, using the system font and following the light or dark OS theme.
 
 ## Development
 

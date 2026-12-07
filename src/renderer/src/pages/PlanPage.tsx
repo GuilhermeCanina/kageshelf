@@ -1,7 +1,7 @@
-import { AlertTriangle, CircleDot, ClipboardList, EyeOff, FileText, FileVideo, Info, RefreshCw } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Clock, XCircle } from 'lucide-react'
 import type { ExecutionProgress, ExecutionResult, OrganizationPlan, PlanItemStatus, RollbackResult } from '../../../shared/types'
 import { Alert, ProgressBar } from '../components/ui'
-import { PageHeading } from '../components/Shell'
+import { EmptyPane, InfoBar, StatusBar, Toolbar } from '../components/Shell'
 import { formatBytes, formatDateTime, planStatusLabels } from '../lib/format'
 
 export type PlanFilter = 'all' | PlanItemStatus
@@ -31,7 +31,6 @@ interface PlanPageProps {
   onCancel: () => void
   onRollback: () => void
   onGoPreview: () => void
-  onGoHome: () => void
   onDismissPlanError: () => void
   onDismissPlanNotice: () => void
   onDismissExecutionError: () => void
@@ -48,147 +47,117 @@ function executionTitle(busy: boolean, result: ExecutionResult | null): string {
   }
 }
 
+const stateIcons: Record<PlanItemStatus, typeof CheckCircle2> = { ready: CheckCircle2, review: AlertTriangle, conflict: XCircle, pending: Clock }
+const stateTones: Record<PlanItemStatus, string> = { ready: 'ok', review: 'warn', conflict: 'error', pending: 'info' }
+
+function PlanState({ status }: { status: PlanItemStatus }) {
+  const Icon = stateIcons[status]
+  return <span className={`state state-${stateTones[status]}`}><Icon size={13} strokeWidth={2} aria-hidden="true" />{planStatusLabels[status]}</span>
+}
+
 export function PlanPage(props: PlanPageProps) {
   const { plan, planBusy, executionBusy, executionProgress, executionResult } = props
   const visibleItems = plan?.items.filter((item) => props.filter === 'all' || item.status === props.filter) ?? []
   const approvedAndFresh = Boolean(plan?.approvedAt && props.previewIsCurrent && plan.validation?.fresh)
   const canExecute = approvedAndFresh && !executionResult && !planBusy
   const excluded = plan?.excludedRelativePaths ?? []
+  const filters: Array<[PlanFilter, string]> = [['all', 'Todos'], ['ready', 'Prontos'], ['review', 'Revisão'], ['conflict', 'Conflitos'], ['pending', 'Pendentes']]
 
   return (
-    <section className="page-content plan-page">
-      <PageHeading
-        page="Plano"
-        eyebrow="Cópia verificada"
-        title="Plano de organização"
-        description="Revalide, aprove e confirme antes de copiar. Cada arquivo é verificado por SHA-256."
-        aside={<div className="read-only-tag"><CircleDot size={14} strokeWidth={1.8} aria-hidden="true" /> {executionBusy ? 'Cópia em andamento' : executionResult?.status === 'completed' ? 'Cópia concluída' : 'Execução controlada'}</div>}
-      />
+    <div className="page">
+      <Toolbar>
+        <button className="button" onClick={props.onGenerate} disabled={!props.hasPreview || planBusy || executionBusy}>{planBusy ? 'Gerando…' : plan ? 'Gerar de novo' : 'Gerar plano'}</button>
+        <button className="button" onClick={props.onRevalidate} disabled={!plan || planBusy || executionBusy || !props.previewIsCurrent} title="Confere se os arquivos de origem e destino mudaram desde a geração">Revalidar</button>
+        <span className="toolbar-sep" />
+        <button className="button" onClick={props.onApprove} disabled={!plan || !props.canApprove || planBusy || executionBusy || approvedAndFresh} title={props.blockers.join(' ')}>{approvedAndFresh ? 'Aprovado' : 'Aprovar'}</button>
+        {executionBusy
+          ? <button className="button button-danger" onClick={props.onCancel}>{props.resumingRunId ? 'Cancelar retomada' : 'Cancelar cópia'}</button>
+          : <button className="button button-primary" onClick={props.onExecute} disabled={!canExecute}>Copiar arquivos</button>}
+        <span className="statusbar-spacer" />
+        {plan && <span className="toolbar-meta">Plano {plan.id.slice(0, 8)} · {formatDateTime(plan.generatedAt)}</span>}
+      </Toolbar>
 
       {props.planError && <Alert tone="error" title="Plano não aprovado" onClose={props.onDismissPlanError}>{props.planError}</Alert>}
-      {props.planNotice && !props.planError && <Alert tone="info" onClose={props.onDismissPlanNotice}>{props.planNotice}</Alert>}
+      {props.planNotice && !props.planError && !executionResult && !approvedAndFresh && <Alert tone="info" onClose={props.onDismissPlanNotice}>{props.planNotice}</Alert>}
+      {props.executionError && <Alert tone="error" title="Execução" onClose={props.onDismissExecutionError}>{props.executionError}</Alert>}
+
+      {plan && !props.previewIsCurrent && <InfoBar tone="error" action={<button className="button button-small" onClick={props.onGenerate} disabled={planBusy || executionBusy}>Gerar de novo</button>}>A lista de arquivos mudou depois que este plano foi gerado.</InfoBar>}
+      {plan?.analysisOutdated && <InfoBar tone="error" action={<button className="button button-small" onClick={props.onGoPreview}>Ver arquivos</button>}>A origem mudou desde a análise. Analise de novo e gere outro plano.</InfoBar>}
+      {plan && plan.validation && plan.validation.issues.length > 0 && !executionBusy && !executionResult && <InfoBar tone="error"><b>Revalidação: </b>{plan.validation.issues.join(' ')}</InfoBar>}
+      {plan && props.blockers.length > 0 && props.previewIsCurrent && !executionBusy && !executionResult && (
+        <InfoBar tone="warn" action={(plan.summary.review > 0 || plan.summary.conflict > 0) ? <button className="button button-small" onClick={props.onGoPreview}>Resolver</button> : undefined}>{props.blockers.join(' ')}</InfoBar>
+      )}
+      {approvedAndFresh && !executionBusy && !executionResult && <InfoBar tone="ok">Aprovado em {formatDateTime(plan!.approvedAt!)}. Clique em “Copiar arquivos” para executar; a origem é preservada.</InfoBar>}
+      {(executionBusy || executionResult) && (
+        <InfoBar tone={executionResult && executionResult.status !== 'completed' ? 'warn' : executionBusy ? 'info' : 'ok'} action={executionResult?.rollbackAvailable ? <button className="button button-small" onClick={props.onRollback} disabled={props.rollbackBusy}>{props.rollbackBusy ? 'Revertendo…' : 'Reverter'}</button> : undefined}>
+          <b>{executionTitle(executionBusy, executionResult)}</b>
+          {executionResult && <> — {executionResult.copiedFiles} arquivo(s), {formatBytes(executionResult.copiedBytes)}</>}
+          {props.rollbackResult && <> · Reversão: {props.rollbackResult.removedFiles} removido(s), {props.rollbackResult.skippedFiles} preservado(s)</>}
+          {executionBusy && executionProgress && <> — {executionProgress.message}</>}
+        </InfoBar>
+      )}
 
       {!props.hasPreview ? (
-        <div className="empty-panel plan-empty">
-          <div className="panel-symbol"><ClipboardList size={23} strokeWidth={1.7} aria-hidden="true" /></div>
-          <h3>Faça uma análise primeiro</h3>
-          <p>O plano precisa de uma prévia atual. Volte ao início, selecione a origem e analise a biblioteca.</p>
-          <button className="button button-primary" onClick={props.onGoHome}>Ir para análise</button>
-        </div>
+        <div className="split split-empty"><EmptyPane title="Nada para planejar" action={<button className="button" onClick={props.onGoPreview}>Ir para Arquivos</button>}>Analise uma pasta na aba Arquivos primeiro.</EmptyPane></div>
       ) : !plan ? (
-        <div className="empty-panel plan-empty">
-          <div className="panel-symbol"><ClipboardList size={23} strokeWidth={1.7} aria-hidden="true" /></div>
-          <h3>Nenhum plano foi gerado</h3>
-          <p>Usaremos a prévia atual, incluindo a associação do AniList, as correções e os arquivos ignorados, para preparar a lista de operações.</p>
-          <button className="button button-primary" onClick={props.onGenerate} disabled={planBusy || executionBusy}>{planBusy ? 'Gerando plano…' : 'Gerar plano de organização'}</button>
-        </div>
+        <div className="split split-empty"><EmptyPane title="Nenhum plano gerado" action={<button className="button button-primary" onClick={props.onGenerate} disabled={planBusy || executionBusy}>{planBusy ? 'Gerando…' : 'Gerar plano'}</button>}>O plano lista cada cópia que será feita, já com as correções e a associação do AniList, e confere conflitos no destino.</EmptyPane></div>
       ) : (
-        <>
-          {!props.previewIsCurrent && <div className="plan-banner plan-banner-danger"><strong>Plano desatualizado</strong><span>A prévia mudou depois que este plano foi criado. Gere um plano novo antes de validar ou aprovar.</span><button className="button button-secondary" onClick={props.onGenerate} disabled={planBusy || executionBusy}>Gerar novo plano</button></div>}
-          {plan.analysisOutdated && <div className="plan-banner plan-banner-danger"><strong>A origem mudou antes da geração</strong><span>Alguns arquivos não correspondem à análise usada. Reanalise a biblioteca e gere outro plano.</span><button className="button button-secondary" onClick={props.onGoPreview}>Ir para prévia</button></div>}
-
-          <div className="plan-summary-grid">
-            {([['ready', 'Prontos', 'Serão copiados'], ['review', 'Revisão', 'Precisam de decisão'], ['conflict', 'Conflitos', 'Destinos ocupados ou duplicados'], ['pending', 'Pendentes', 'Reanálise necessária']] as const).map(([status, label, hint]) => (
-              <button key={status} className={`plan-stat plan-stat-${status} ${props.filter === status ? 'plan-stat-active' : ''}`} onClick={() => props.onFilterChange(props.filter === status ? 'all' : status)} aria-pressed={props.filter === status} title="Filtrar a tabela por este status">
-                <span>{label}</span><strong>{plan.summary[status]}</strong><small>{hint}</small>
-              </button>
-            ))}
+        <section className="list-pane">
+          <div className="list-toolbar">
+            <div className="segmented" role="group" aria-label="Filtrar itens do plano">
+              {filters.map(([key, label]) => (
+                <button key={key} className={props.filter === key ? 'segmented-active' : ''} aria-pressed={props.filter === key} onClick={() => props.onFilterChange(key)} disabled={key !== 'all' && plan.summary[key] === 0 && props.filter !== key}>
+                  {label} <span className="count">{key === 'all' ? plan.summary.total : plan.summary[key]}</span>
+                </button>
+              ))}
+            </div>
+            {plan.destinationLibrarySummary && plan.destinationLibrarySummary.total > 0 && (
+              <span className="toolbar-meta" title="Arquivos que já existem na pasta de destino">Destino já tem {plan.destinationLibrarySummary.videos} vídeo(s) e {plan.destinationLibrarySummary.subtitles} legenda(s){plan.destinationLibrarySummary.duplicateEpisodeIdentities > 0 ? ` · ${plan.destinationLibrarySummary.duplicateEpisodeIdentities} episódio(s) repetido(s)` : ''}</span>
+            )}
           </div>
-
-          {plan.destinationLibrarySummary && plan.destinationLibrarySummary.total > 0 && (
-            <div className="plan-banner">
-              <strong>Biblioteca existente indexada</strong>
-              <span>{plan.destinationLibrarySummary.videos} vídeo(s) · {plan.destinationLibrarySummary.subtitles} legenda(s) no destino. {plan.destinationLibrarySummary.duplicateEpisodeIdentities > 0 ? `${plan.destinationLibrarySummary.duplicateEpisodeIdentities} identidade(s) de episódio duplicadas já existem e exigem revisão.` : 'O plano verifica colisões de caminho e identidade antes de aprovar.'}</span>
+          <div className="table-scroll">
+            <table className="list plan-list">
+              <colgroup><col className="col-name" /><col className="col-name" /><col className="col-size" /><col className="col-state" /><col className="col-reason" /></colgroup>
+              <thead><tr><th>Origem</th><th>Destino</th><th className="num">Tamanho</th><th>Estado</th><th>Motivo</th></tr></thead>
+              <tbody>
+                {visibleItems.map((item) => (
+                  <tr key={item.id}>
+                    <td title={item.sourceRelativePath}>{item.kind === 'subtitle' && <span className="kind-tag">legenda</span>}{item.originalName}</td>
+                    <td title={item.destinationRelativePath ?? undefined}>{item.destinationRelativePath ?? <span className="dim">—</span>}</td>
+                    <td className="num">{formatBytes(item.sizeBytes)}</td>
+                    <td><PlanState status={item.status} /></td>
+                    <td className="dim" title={item.reason}>{item.reason}</td>
+                  </tr>
+                ))}
+                {visibleItems.length === 0 && <tr className="no-rows"><td colSpan={5}>Nenhum item com esse estado.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+          {(excluded.length > 0 || plan.warnings.length > 0) && (
+            <div className="list-footer">
+              {excluded.length > 0 && <details><summary>{excluded.length} arquivo(s) ignorado(s) não serão copiados</summary><ul className="plain-list">{excluded.map((relativePath) => <li key={relativePath}>{relativePath}</li>)}</ul></details>}
+              {plan.warnings.length > 0 && <details><summary>{plan.warnings.length} observação(ões)</summary><ul className="plain-list">{plan.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></details>}
             </div>
           )}
-
-          <section className="plan-toolbar-card">
-            <div className="plan-toolbar-info">
-              <div><span>ORIGEM</span><code>{plan.sourcePath}</code></div>
-              <div><span>DESTINO</span><code>{plan.destinationPath}</code></div>
-              <div><span>ANIME / ANILIST</span><code>{plan.seriesName}{plan.aniListId ? ` · AniList #${plan.aniListId}` : ' · sem associação confirmada'}</code></div>
-              <div><span>PLANO</span><code>{plan.id.slice(0, 8)} · {formatDateTime(plan.generatedAt)}</code></div>
-            </div>
-            <div className="plan-actions">
-              <button className="button button-secondary" onClick={props.onGenerate} disabled={planBusy || executionBusy}><RefreshCw size={14} aria-hidden="true" /> Regenerar</button>
-              <button className="button button-secondary" onClick={props.onRevalidate} disabled={planBusy || executionBusy || !props.previewIsCurrent}>{planBusy ? 'Verificando…' : 'Revalidar'}</button>
-              <button className="button button-primary" onClick={props.onApprove} disabled={!props.canApprove || planBusy || executionBusy || approvedAndFresh} title={props.blockers.join(' ')}>{approvedAndFresh ? 'Plano aprovado' : 'Aprovar plano'}</button>
-              {executionBusy
-                ? <button className="button button-danger" onClick={props.onCancel}>{props.resumingRunId ? 'Cancelar retomada' : 'Cancelar cópia'}</button>
-                : canExecute && <button className="button button-primary" onClick={props.onExecute}>Executar cópia verificada</button>}
-            </div>
-          </section>
-
-          {plan.validation && (
-            <div className={`plan-validation ${plan.validation.fresh && props.previewIsCurrent ? 'plan-validation-good' : 'plan-validation-bad'}`}>
-              <div><strong>{plan.validation.fresh ? 'O sistema de arquivos não mudou desde a geração' : 'O plano precisa ser regenerado'}</strong><span>Última verificação: {formatDateTime(plan.validation.checkedAt)}</span></div>
-              {plan.validation.issues.length > 0 && <ul>{plan.validation.issues.map((issue) => <li key={issue}>{issue}</li>)}</ul>}
-            </div>
-          )}
-          {approvedAndFresh && <div className="plan-banner plan-banner-success"><strong>Plano aprovado em {formatDateTime(plan.approvedAt!)}</strong><span>Pode ser executado após uma última confirmação. A origem sempre será preservada.</span></div>}
-          {!plan.validation && <div className="plan-banner"><strong>Validação pendente</strong><span>Revalide o plano para comparar os arquivos atuais com o snapshot da geração.</span></div>}
-          {props.blockers.length > 0 && props.previewIsCurrent && !executionBusy && !executionResult && (
-            <section className="plan-blockers"><h3>O que impede a aprovação</h3><ul>{props.blockers.map((blocker) => <li key={blocker}>{blocker}</li>)}</ul>{(plan.summary.review > 0 || plan.summary.conflict > 0) && <button className="button button-secondary" onClick={props.onGoPreview}>Resolver na prévia</button>}</section>
-          )}
-
-          {props.executionError && <Alert tone="error" title="Execução / reversão" onClose={props.onDismissExecutionError}>{props.executionError}</Alert>}
-          {(executionBusy || executionResult) && (
-            <section className="plan-validation plan-validation-good execution-card">
-              <div><strong>{executionTitle(executionBusy, executionResult)}</strong><span>{executionProgress?.message ?? 'Registro da execução disponível.'}</span></div>
-              {executionProgress && (
-                <>
-                  <ProgressBar done={executionProgress.bytesCopied} total={executionProgress.totalBytes} label="Progresso da cópia" />
-                  <small>{executionProgress.completedFiles}/{executionProgress.totalFiles} arquivo(s) · {formatBytes(executionProgress.bytesCopied)} / {formatBytes(executionProgress.totalBytes)}{executionProgress.currentFile ? ` · ${executionProgress.currentFile}` : ''}</small>
-                </>
-              )}
-              {executionResult && <><p>{executionResult.copiedFiles} arquivo(s) copiados · {formatBytes(executionResult.copiedBytes)} · execução {executionResult.runId.slice(0, 8)}</p>{executionResult.rollbackAvailable && <button className="button button-secondary" onClick={props.onRollback} disabled={props.rollbackBusy}>{props.rollbackBusy ? 'Revertendo…' : 'Reverter esta execução'}</button>}</>}
-              {props.rollbackResult && <small>Reversão: {props.rollbackResult.removedFiles} removido(s), {props.rollbackResult.skippedFiles} preservado(s).</small>}
-            </section>
-          )}
-          {plan.warnings.length > 0 && <section className="warnings-card"><div className="warnings-heading"><span><AlertTriangle size={14} strokeWidth={1.9} aria-hidden="true" /></span><div><h3>Observações do plano</h3><p>Esses itens impedem ou limitam uma aprovação completa.</p></div></div><ul>{plan.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></section>}
-
-          <section className="plan-table-card">
-            <div className="card-heading table-heading">
-              <div><h2>Operações propostas</h2><p>{plan.summary.total} item(ns) · {formatBytes(plan.summary.totalBytes)} no total</p></div>
-              <div className="table-tools">
-                <select aria-label="Filtrar itens do plano" value={props.filter} onChange={(event) => props.onFilterChange(event.target.value as PlanFilter)}>
-                  <option value="all">Todos os status</option><option value="ready">Prontos</option><option value="review">Revisão</option><option value="conflict">Conflitos</option><option value="pending">Pendentes</option>
-                </select>
-              </div>
-            </div>
-            <div className="table-scroll plan-table-scroll">
-              <table className="plan-table">
-                <thead><tr><th>Arquivo de origem</th><th>Destino relativo</th><th>Tamanho</th><th>Status / motivo</th></tr></thead>
-                <tbody>
-                  {visibleItems.map((item) => (
-                    <tr key={item.id}>
-                      <td><div className="file-name"><span className={`file-type file-type-${item.kind}`} title={item.kind === 'video' ? 'Vídeo' : 'Legenda'}>{item.kind === 'video' ? <FileVideo size={14} strokeWidth={1.8} aria-label="Vídeo" /> : <FileText size={14} strokeWidth={1.8} aria-label="Legenda" />}</span><div><strong>{item.originalName}</strong>{item.sourceRelativePath !== item.originalName && <small>{item.sourceRelativePath}</small>}</div></div></td>
-                      <td>{item.destinationRelativePath ? <code className="plan-destination">{item.destinationRelativePath}</code> : <span className="muted">Sem destino — requer revisão</span>}</td>
-                      <td className="nowrap">{formatBytes(item.sizeBytes)}</td>
-                      <td><div className="plan-item-status"><span className={`plan-status plan-status-${item.status}`}>{planStatusLabels[item.status]}</span><small>{item.reason}</small></div></td>
-                    </tr>
-                  ))}
-                  {visibleItems.length === 0 && <tr><td colSpan={4} className="plan-no-rows">Não há itens para o filtro selecionado.</td></tr>}
-                </tbody>
-              </table>
-            </div>
-          </section>
-          {excluded.length > 0 && (
-            <details className="excluded-card">
-              <summary><EyeOff size={14} aria-hidden="true" /> {excluded.length} arquivo(s) ignorado(s) manualmente — não serão copiados</summary>
-              <ul>{excluded.map((relativePath) => <li key={relativePath}><code>{relativePath}</code></li>)}</ul>
-            </details>
-          )}
-          <div className="plan-footnote"><Info size={15} strokeWidth={1.8} aria-hidden="true" /><p>A aprovação marca este plano como conferido. A execução copia apenas os itens do plano, valida o SHA-256 e mantém a origem intacta. É possível reverter arquivos que ainda correspondam ao registro.</p></div>
-        </>
+        </section>
       )}
-      <footer className="bottom-bar">
-        <div className="bottom-hint"><span className="hint-dot" /> <span>A origem não será modificada; a cópia exige aprovação e confirmação.</span></div>
-        <div className="bottom-actions">
-          <button className="button button-secondary" onClick={props.onGoPreview} disabled={!props.hasPreview}>Voltar à prévia</button>
-          <button className="button button-primary" onClick={props.onGenerate} disabled={!props.hasPreview || planBusy || executionBusy}>{planBusy ? 'Gerando…' : plan ? 'Regenerar plano' : 'Gerar plano'}</button>
-        </div>
-      </footer>
-    </section>
+
+      <StatusBar>
+        {plan ? (
+          <>
+            <span title={plan.sourcePath}>{plan.seriesName}{plan.aniListId ? ` · AniList #${plan.aniListId}` : ''}</span>
+            <span>{plan.summary.total} item(ns) · {formatBytes(plan.summary.totalBytes)}</span>
+            <span className="statusbar-path" title={plan.destinationPath}>→ {plan.destinationPath}</span>
+          </>
+        ) : <span>Sem plano</span>}
+        <span className="statusbar-spacer" />
+        {executionProgress && executionBusy && (
+          <>
+            <span>{executionProgress.completedFiles}/{executionProgress.totalFiles} · {formatBytes(executionProgress.bytesCopied)} de {formatBytes(executionProgress.totalBytes)}</span>
+            <ProgressBar done={executionProgress.bytesCopied} total={executionProgress.totalBytes} label="Progresso da cópia" />
+          </>
+        )}
+      </StatusBar>
+    </div>
   )
 }

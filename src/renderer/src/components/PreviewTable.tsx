@@ -1,8 +1,8 @@
 import { useMemo, type KeyboardEvent } from 'react'
-import { FileText, Search } from 'lucide-react'
+import { Search } from 'lucide-react'
 import type { PreviewRow, ScanResult } from '../../../shared/types'
 import { episodeCode } from '../lib/format'
-import { ConfidenceBadge, RowStatusBadge } from './ui'
+import { RowStatusBadge } from './ui'
 
 export type PreviewFilter = 'all' | 'identified' | 'review' | 'conflict' | 'excluded'
 
@@ -59,41 +59,41 @@ export function PreviewTable({ result, rows, selectedId, search, filter, onSearc
     onSelect(rows[nextIndex])
   }
 
+  const filters: Array<[PreviewFilter, string]> = [['all', 'Todos'], ['review', 'Revisar'], ['conflict', 'Conflitos'], ['identified', 'Prontos'], ['excluded', 'Ignorados']]
+
   return (
-    <section className="table-card">
-      <div className="card-heading table-heading">
-        <div><h2>Arquivos detectados</h2><p>Clique em um arquivo (ou use ↑/↓) para revisar. Nada é alterado aqui.</p></div>
-        <div className="table-tools">
-          <div className="search-box"><Search size={15} strokeWidth={1.8} aria-hidden="true" /><input aria-label="Buscar arquivos" placeholder="Buscar arquivos…" value={search} onChange={(event) => onSearchChange(event.target.value)} /></div>
-          <select aria-label="Filtrar arquivos" value={filter} onChange={(event) => onFilterChange(event.target.value as PreviewFilter)}>
-            <option value="all">Todos ({filterCounts.all})</option>
-            <option value="identified">Identificados ({filterCounts.identified})</option>
-            <option value="review">Precisam de revisão ({filterCounts.review})</option>
-            <option value="conflict">Conflitos ({filterCounts.conflict})</option>
-            <option value="excluded">Ignorados ({filterCounts.excluded})</option>
-          </select>
+    <section className="list-pane">
+      <div className="list-toolbar">
+        <div className="segmented" role="group" aria-label="Filtrar arquivos">
+          {filters.map(([key, label]) => (
+            <button key={key} className={filter === key ? 'segmented-active' : ''} aria-pressed={filter === key} onClick={() => onFilterChange(key)} disabled={key !== 'all' && filterCounts[key] === 0 && filter !== key}>
+              {label} <span className="count">{filterCounts[key]}</span>
+            </button>
+          ))}
         </div>
+        <div className="search-field"><Search size={13} strokeWidth={2} aria-hidden="true" /><input type="search" aria-label="Buscar arquivos" placeholder="Buscar" value={search} onChange={(event) => onSearchChange(event.target.value)} /></div>
       </div>
       <div className="table-scroll">
-        <table>
-          <thead><tr><th>Arquivo original</th><th>Episódio · confiança</th><th>Nome proposto</th><th>Status</th></tr></thead>
+        <table className="list">
+          <colgroup><col className="col-name" /><col className="col-name" /><col className="col-ep" /><col className="col-state" /></colgroup>
+          <thead><tr><th>Arquivo original</th><th>Novo nome</th><th>Ep.</th><th>Estado</th></tr></thead>
           <tbody>
             {rows.map((row, index) => {
               const code = episodeCode(row)
+              const folder = row.relativePath === row.originalName ? '' : row.relativePath.slice(0, row.relativePath.length - row.originalName.length)
               return (
-                <tr key={row.id} className={`${selectedId === row.id ? 'selected-row' : ''} ${row.status === 'excluded' ? 'excluded-row' : ''}`} tabIndex={0} aria-selected={selectedId === row.id} onClick={() => onSelect(row)} onKeyDown={(event) => onRowKeyDown(event, index)} title={row.note}>
-                  <td><div className="file-name"><span className="file-type"><FileText size={13} strokeWidth={1.8} aria-hidden="true" /></span><div><strong>{row.originalName}</strong><small>{row.relativePath === row.originalName ? 'Pasta raiz' : row.relativePath}</small></div></div></td>
-                  <td><div className="episode-cell">{code ? <span className="episode-number">{code}</span> : <span className="muted">—</span>}<ConfidenceBadge row={row} /></div></td>
-                  <td><span className="proposed-name" title={row.outputRelativePath ?? row.note}>{row.outputRelativePath ?? (row.status === 'excluded' ? 'Fora do plano' : 'Precisa de revisão')}</span></td>
-                  <td><RowStatusBadge row={row} /></td>
+                <tr key={row.id} className={`${selectedId === row.id ? 'selected' : ''} ${row.status === 'excluded' ? 'excluded' : ''}`} tabIndex={0} aria-selected={selectedId === row.id} onClick={() => onSelect(row)} onKeyDown={(event) => onRowKeyDown(event, index)}>
+                  <td title={row.relativePath}>{folder && <span className="dim">{folder}</span>}{row.originalName}</td>
+                  <td title={row.outputRelativePath ?? row.note}>{row.outputRelativePath ?? <span className="dim">{row.status === 'excluded' ? 'não será copiado' : '—'}</span>}</td>
+                  <td className="num">{code ?? <span className="dim">—</span>}</td>
+                  <td title={row.note}><RowStatusBadge row={row} /></td>
                 </tr>
               )
             })}
-            {rows.length === 0 && <tr><td colSpan={4} className="no-results">Nenhum arquivo corresponde ao filtro.</td></tr>}
+            {rows.length === 0 && <tr className="no-rows"><td colSpan={4}>Nenhum arquivo corresponde ao filtro.</td></tr>}
           </tbody>
         </table>
       </div>
-      <div className="table-footer"><span>Exibindo <strong>{rows.length}</strong> de <strong>{result.rows.length}</strong> vídeos</span><span>Varredura em {result.scanDurationMs} ms</span></div>
     </section>
   )
 }

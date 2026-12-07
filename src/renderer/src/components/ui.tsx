@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, CircleSlash, HelpCircle, XCircle } from 'lucide-react'
 import type { PreviewRow } from '../../../shared/types'
 import { percent } from '../lib/format'
 
 type AlertTone = 'error' | 'info' | 'success'
 
 export function Alert({ tone, title, children, onClose }: { tone: AlertTone; title?: string; children: ReactNode; onClose?: () => void }) {
-  const Icon = tone === 'error' ? AlertTriangle : tone === 'success' ? CheckCircle2 : Info
+  const className = tone === 'success' ? 'ok' : tone
   return (
-    <div className={`alert alert-${tone}`} role={tone === 'error' ? 'alert' : 'status'}>
-      <span><Icon size={14} strokeWidth={1.9} aria-hidden="true" /></span>
-      <div>{title && <strong>{title}</strong>}<p>{children}</p></div>
-      {onClose && <button onClick={onClose} aria-label="Fechar aviso"><X size={14} strokeWidth={1.9} aria-hidden="true" /></button>}
+    <div className={`infobar infobar-${className}`} role={tone === 'error' ? 'alert' : 'status'}>
+      <div className="infobar-text">{title && <b>{title}: </b>}{children}</div>
+      {onClose && <button className="infobar-close" onClick={onClose} aria-label="Fechar aviso">×</button>}
     </div>
   )
 }
@@ -19,26 +18,25 @@ export function Alert({ tone, title, children, onClose }: { tone: AlertTone; tit
 export function ProgressBar({ done, total, label }: { done: number; total: number; label: string }) {
   const value = percent(done, total)
   return (
-    <div className="progress">
-      <div className="execution-progress-track" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value)}>
+    <div className="progress" title={`${Math.floor(value)}%`}>
+      <div className="progress-track" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value)}>
         <span style={{ width: `${value}%` }} />
       </div>
-      <b>{Math.floor(value)}%</b>
+      <span className="progress-value">{Math.floor(value)}%</span>
     </div>
   )
 }
 
-export function ConfidenceBadge({ row }: { row: PreviewRow }) {
-  if (row.manuallyCorrected) return <span className="confidence confidence-high">Manual</span>
-  if (!row.confidence) return <span className="confidence confidence-na">—</span>
-  const tone = row.confidence === 'alta' ? 'high' : row.confidence === 'média' ? 'medium' : 'low'
-  const label = row.confidence === 'alta' ? 'Alta' : row.confidence === 'média' ? 'Média' : 'Baixa'
-  return <span className={`confidence confidence-${tone}`}>{label}</span>
+export function confidenceLabel(row: PreviewRow): string {
+  if (row.manuallyCorrected) return 'Manual'
+  if (!row.confidence) return '—'
+  return row.confidence === 'alta' ? 'Alta' : row.confidence === 'média' ? 'Média' : 'Baixa'
 }
 
 export function RowStatusBadge({ row }: { row: PreviewRow }) {
-  const tone = row.status === 'identified' ? 'good' : row.status === 'conflict' ? 'conflict' : row.status === 'ambiguous' ? 'ambiguous' : row.status === 'excluded' ? 'excluded' : 'review'
-  return <span className={`status status-${tone}`}><span className="status-dot" />{row.statusLabel}</span>
+  const tone = row.status === 'identified' ? 'ok' : row.status === 'conflict' ? 'error' : row.status === 'excluded' ? 'off' : 'warn'
+  const Icon = tone === 'ok' ? CheckCircle2 : tone === 'error' ? XCircle : tone === 'off' ? CircleSlash : row.status === 'ambiguous' ? HelpCircle : AlertTriangle
+  return <span className={`state state-${tone}`}><Icon size={13} strokeWidth={2} aria-hidden="true" />{row.statusLabel}</span>
 }
 
 export interface ConfirmOptions {

@@ -1,7 +1,6 @@
-import { ArrowRight, History, RefreshCw } from 'lucide-react'
 import type { ExecutionHistoryEntry, ExecutionProgress } from '../../../shared/types'
 import { Alert, ProgressBar } from '../components/ui'
-import { PageHeading } from '../components/Shell'
+import { EmptyPane, InfoBar, StatusBar, Toolbar } from '../components/Shell'
 import { executionStatusLabels, executionStatusTone, formatBytes, formatDateTime } from '../lib/format'
 
 interface HistoryPageProps {
@@ -19,79 +18,72 @@ interface HistoryPageProps {
   onCancelResume: (runId: string) => void
   onDismissError: () => void
   onDismissExecutionError: () => void
-  onGoHome: () => void
 }
 
 export function HistoryPage(props: HistoryPageProps) {
   const { entries, busy, progress } = props
+  const actionsDisabled = props.executionBusy || props.rollbackBusy
   return (
-    <section className="page-content">
-      <PageHeading
-        page="Relatórios"
-        eyebrow="Histórico local"
-        title="Execuções"
-        description="Operações salvas localmente. Execuções interrompidas podem ser retomadas após revalidar origem e destino."
-        aside={<button className="button button-secondary" onClick={props.onRefresh} disabled={busy}><RefreshCw size={14} className={busy ? 'spin-icon' : undefined} aria-hidden="true" /> {busy ? 'Atualizando…' : 'Atualizar'}</button>}
-      />
+    <div className="page">
+      <Toolbar>
+        <button className="button" onClick={props.onRefresh} disabled={busy}>{busy ? 'Atualizando…' : 'Atualizar'}</button>
+      </Toolbar>
 
       {props.error && <Alert tone="error" onClose={props.onDismissError}>{props.error}</Alert>}
       {props.executionError && <Alert tone="error" onClose={props.onDismissExecutionError}>{props.executionError}</Alert>}
-
       {props.executionBusy && props.resumingRunId && (
-        <section className="execution-card">
-          <strong>Retomando execução {props.resumingRunId.slice(0, 8)}</strong>
-          <p>{progress?.message ?? 'Revalidando os arquivos…'}</p>
-          {progress && (
-            <>
-              <ProgressBar done={progress.bytesCopied} total={progress.totalBytes} label="Progresso da retomada" />
-              <small>{progress.completedFiles}/{progress.totalFiles} arquivo(s) · {formatBytes(progress.bytesCopied)} / {formatBytes(progress.totalBytes)}</small>
-              <button className="button button-danger" onClick={() => props.onCancelResume(props.resumingRunId!)}>Cancelar retomada</button>
-            </>
-          )}
+        <InfoBar tone="info" action={<button className="button button-small button-danger" onClick={() => props.onCancelResume(props.resumingRunId!)}>Cancelar</button>}>
+          <b>Retomando {props.resumingRunId.slice(0, 8)}</b> — {progress?.message ?? 'revalidando os arquivos…'}
+          {progress && <> ({progress.completedFiles}/{progress.totalFiles}, {formatBytes(progress.bytesCopied)} de {formatBytes(progress.totalBytes)})</>}
+        </InfoBar>
+      )}
+
+      {entries.length === 0 ? (
+        <div className="split split-empty"><EmptyPane title={busy ? 'Carregando…' : 'Nenhuma cópia feita ainda'}>{busy ? undefined : 'Cada execução fica registrada aqui, com opção de retomar ou reverter.'}</EmptyPane></div>
+      ) : (
+        <section className="list-pane">
+          <div className="table-scroll">
+            <table className="list history-list">
+              <colgroup><col className="col-date" /><col className="col-name" /><col className="col-progress" /><col className="col-size" /><col className="col-state" /><col className="col-actions" /></colgroup>
+              <thead><tr><th>Data</th><th>Origem → destino</th><th>Arquivos</th><th className="num">Copiado</th><th>Estado</th><th /></tr></thead>
+              <tbody>
+                {entries.map((entry) => (
+                  <tr key={entry.runId} className="no-select">
+                    <td className="num" title={`Execução ${entry.runId}`}>{formatDateTime(entry.createdAt)}</td>
+                    <td>
+                      <div className="cell-stack" title={`${entry.sourcePath}\n→ ${entry.destinationPath}`}>
+                        <span>{entry.sourcePath}</span>
+                        <span className="dim">→ {entry.destinationPath}</span>
+                        {entry.errors.length > 0 && entry.status !== 'completed' && <span className="error-text">{entry.errors.slice(-1)[0]}</span>}
+                      </div>
+                    </td>
+                    <td>
+                      <div className="cell-stack">
+                        <span className="num">{entry.completedFiles}/{entry.totalFiles}{entry.rolledBackFiles > 0 ? ` · ${entry.rolledBackFiles} revertido(s)` : ''}</span>
+                        {entry.totalFiles > 0 && entry.completedFiles < entry.totalFiles && <ProgressBar done={entry.completedFiles} total={entry.totalFiles} label={`Arquivos verificados na execução ${entry.runId.slice(0, 8)}`} />}
+                      </div>
+                    </td>
+                    <td className="num">{formatBytes(entry.copiedBytes)}</td>
+                    <td><span className={`state state-${stateTone(executionStatusTone(entry.status))}`}>{executionStatusLabels[entry.status]}</span>{entry.attempts > 1 && <span className="dim"> · {entry.attempts} tentativas</span>}</td>
+                    <td className="row-actions">
+                      {entry.resumable && <button className="button button-small" onClick={() => props.onResume(entry)} disabled={actionsDisabled}>Retomar</button>}
+                      {entry.rollbackAvailable && <button className="button button-small" onClick={() => props.onRollback(entry)} disabled={actionsDisabled}>Reverter</button>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
       )}
 
-      {busy && entries.length === 0 ? (
-        <div className="empty-panel"><h3>Carregando histórico…</h3></div>
-      ) : entries.length === 0 ? (
-        <div className="empty-panel">
-          <div className="panel-symbol"><History size={23} strokeWidth={1.7} aria-hidden="true" /></div>
-          <h3>Nenhuma execução registrada</h3>
-          <p>As cópias, cancelamentos e falhas aparecerão aqui.</p>
-          <button className="button button-secondary" onClick={props.onGoHome}>Voltar ao início</button>
-        </div>
-      ) : (
-        <div className="execution-history-list">
-          {entries.map((entry) => (
-            <article className="execution-history-card" key={entry.runId}>
-              <div className="history-card-top">
-                <div><strong>Execução {entry.runId.slice(0, 8)}</strong><small>{formatDateTime(entry.createdAt)}</small></div>
-                <span className={`plan-status plan-status-${executionStatusTone(entry.status)}`}>{executionStatusLabels[entry.status]}</span>
-              </div>
-              <div className="history-paths">
-                <div><small>Origem</small><code>{entry.sourcePath}</code></div>
-                <ArrowRight size={14} className="history-arrow" aria-hidden="true" />
-                <div><small>Destino</small><code>{entry.destinationPath}</code></div>
-              </div>
-              {entry.totalFiles > 0 && <ProgressBar done={entry.completedFiles} total={entry.totalFiles} label={`Arquivos verificados na execução ${entry.runId.slice(0, 8)}`} />}
-              <div className="history-stats">
-                <span>{entry.completedFiles}/{entry.totalFiles} arquivo(s) verificados</span>
-                <span>{formatBytes(entry.copiedBytes)} copiados</span>
-                {entry.remainingFiles > 0 && <span>{entry.remainingFiles} pendente(s)</span>}
-                {entry.rolledBackFiles > 0 && <span>{entry.rolledBackFiles} revertido(s)</span>}
-                {entry.attempts > 1 && <span>{entry.attempts} tentativas/retomadas</span>}
-              </div>
-              {entry.errors.length > 0 && entry.status !== 'completed' && <p className="history-errors">{entry.errors.slice(-2).join(' ')}</p>}
-              {(entry.resumable || entry.rollbackAvailable) && (
-                <div className="history-actions">
-                  {entry.resumable && <button className="button button-primary" onClick={() => props.onResume(entry)} disabled={props.executionBusy || props.rollbackBusy}>Retomar com validação</button>}
-                  {entry.rollbackAvailable && <button className="button button-secondary" onClick={() => props.onRollback(entry)} disabled={props.executionBusy || props.rollbackBusy}>{props.rollbackBusy ? 'Aguarde…' : 'Reverter arquivos registrados'}</button>}
-                </div>
-              )}
-            </article>
-          ))}
-        </div>
-      )}
-    </section>
+      <StatusBar>
+        <span>{entries.length} execução(ões) registradas neste computador</span>
+      </StatusBar>
+    </div>
   )
+}
+
+function stateTone(tone: ReturnType<typeof executionStatusTone>): string {
+  return tone === 'ready' ? 'ok' : tone === 'conflict' ? 'error' : tone === 'review' ? 'warn' : 'info'
 }

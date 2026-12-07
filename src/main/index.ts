@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } from 'electron'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -66,12 +66,13 @@ function assertTrustedRenderer(event: Electron.IpcMainInvokeEvent): void {
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
-    width: 1560,
-    height: 980,
-    minWidth: 1120,
-    minHeight: 720,
+    width: 1360,
+    height: 860,
+    minWidth: 960,
+    minHeight: 600,
     title: `KageShelf ${app.getVersion()}`,
-    backgroundColor: '#0b0e14',
+    // Match the renderer's window colour for the OS theme to avoid a flash on load.
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#202020' : '#f3f3f3',
     show: false,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.cjs'),

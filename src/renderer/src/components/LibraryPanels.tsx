@@ -1,31 +1,37 @@
 import { useMemo, useState } from 'react'
-import { ArrowRight, Check, ChevronDown, ExternalLink, FileText, Folder, Layers } from 'lucide-react'
+import { ChevronDown, ChevronRight, ExternalLink } from 'lucide-react'
 import type { AniListAnime } from '../../../shared/anilistTypes'
 import type { ScanResult } from '../../../shared/types'
-import { formatAniListValue } from '../lib/format'
-import { ShelfArt } from './ShelfArt'
+import { formatAniListValue, formatBytes } from '../lib/format'
 
-function CoverPlaceholder() {
-  return <div className="cover-placeholder" aria-hidden="true"><ShelfArt compact /></div>
-}
-
-export function SeriesCard({ result, anime }: { result: ScanResult; anime: AniListAnime | null }) {
-  const cover = anime?.coverImage.extraLarge ?? anime?.coverImage.large ?? null
+export function SeriesSection({ result, anime }: { result: ScanResult; anime: AniListAnime | null }) {
+  const cover = anime?.coverImage.large ?? anime?.coverImage.extraLarge ?? null
   const title = anime?.title.romaji ?? anime?.title.english ?? result.seriesName
   return (
-    <section className="side-card series-card">
-      <div className="series-cover">
-        {cover ? <img src={cover} alt={`Capa de ${title}`} onError={(event) => { event.currentTarget.style.display = 'none' }} /> : <CoverPlaceholder />}
-      </div>
-      <div className="series-info">
-        <div className="eyebrow">{anime ? 'ANILIST ASSOCIADO' : 'SÉRIE ANALISADA'}</div>
-        <h3>{title}</h3>
-        {anime ? (
-          <>
-            <p>{anime.startDate?.year ?? anime.seasonYear ?? 'Ano desconhecido'} · {anime.episodes == null ? 'Episódios não informados' : `${anime.episodes} episódios`}</p>
-            <div className="series-chip">{formatAniListValue(anime.format)} · AniList #{anime.id}</div>
-          </>
-        ) : <><p>{result.videoCount} vídeos · {result.subtitleCount} legendas</p><div className="series-chip">Metadados não associados</div></>}
+    <section className="pane-section series">
+      <div className="section-head"><h3>Série</h3></div>
+      <div className="series-row">
+        {cover && <img className="series-cover" src={cover} alt="" onError={(event) => { event.currentTarget.style.display = 'none' }} />}
+        <div>
+          <p className="file-title">{title}</p>
+          <dl className="props">
+            {anime ? (
+              <>
+                <dt>Ano</dt><dd>{anime.startDate?.year ?? anime.seasonYear ?? '—'}</dd>
+                <dt>Episódios</dt><dd>{anime.episodes ?? '—'}</dd>
+                <dt>Formato</dt><dd>{formatAniListValue(anime.format)}</dd>
+                <dt>AniList</dt><dd>#{anime.id}</dd>
+              </>
+            ) : (
+              <>
+                <dt>Vídeos</dt><dd>{result.videoCount}</dd>
+                <dt>Legendas</dt><dd>{result.subtitleCount}</dd>
+                <dt>Tamanho</dt><dd>{formatBytes(result.totalVideoBytes)}</dd>
+                <dt>AniList</dt><dd>não associado</dd>
+              </>
+            )}
+          </dl>
+        </div>
       </div>
     </section>
   )
@@ -51,47 +57,45 @@ interface AniListPanelProps {
 export function AniListPanel(props: AniListPanelProps) {
   const { results, busy, disabled } = props
   return (
-    <section className="side-card anilist-card">
-      <div className="side-card-title"><h3>Metadados do AniList</h3><span>CONSULTA MANUAL</span></div>
-      <p className="anilist-intro">Pesquise a série e escolha o registro correto. O título e o ano escolhidos dão nome à pasta e aos arquivos.</p>
-      <form className="anilist-search" onSubmit={(event) => { event.preventDefault(); props.onSearch() }}>
-        <input aria-label="Pesquisar anime no AniList" value={props.query} disabled={busy || disabled} onChange={(event) => props.onQueryChange(event.target.value)} maxLength={120} placeholder="Nome romanizado do anime…" />
-        <button className="button button-primary" type="submit" disabled={busy || disabled || !props.query.trim()}>{busy ? 'Buscando…' : 'Buscar'}</button>
+    <section className="pane-section">
+      <div className="section-head"><h3>AniList</h3></div>
+      <form className="inline-form" onSubmit={(event) => { event.preventDefault(); props.onSearch() }}>
+        <input type="search" aria-label="Pesquisar anime no AniList" value={props.query} disabled={busy || disabled} onChange={(event) => props.onQueryChange(event.target.value)} maxLength={120} placeholder="Nome do anime" />
+        <button className="button" type="submit" disabled={busy || disabled || !props.query.trim()}>{busy ? 'Buscando…' : 'Buscar'}</button>
       </form>
-      {props.error && <div className="anilist-message anilist-error" role="alert">{props.error}</div>}
-      {props.notice && !props.error && <div className="anilist-message" role="status">{props.notice}</div>}
+      {props.error && <p className="field-error" role="alert">{props.error}</p>}
+      {props.notice && !props.error && <p className="hint" role="status">{props.notice}</p>}
       {props.selected && (
-        <div className="anilist-selected">
-          <div><strong>Registro selecionado</strong><span>Associação salva para esta pasta. Ela muda os nomes propostos, mas não valida cada episódio.</span></div>
-          <button className="button button-secondary" type="button" disabled={busy || disabled} onClick={props.onClear}>Remover</button>
+        <div className="anilist-linked">
+          <span>Associado a <b>{props.selected.title.romaji ?? props.selected.title.english ?? `#${props.selected.id}`}</b></span>
+          <button className="link-button" type="button" disabled={busy || disabled} onClick={props.onClear}>Remover</button>
         </div>
       )}
       {results.length > 0 && (
-        <div className="anilist-results" aria-label="Resultados do AniList">
+        <ul className="anilist-results" aria-label="Resultados do AniList">
           {results.map((anime) => {
             const title = anime.title.romaji ?? anime.title.english ?? anime.title.userPreferred ?? `AniList #${anime.id}`
             const year = anime.startDate?.year ?? anime.seasonYear
             const episodeMismatch = anime.episodes != null && props.episodeCount > 0 && anime.episodes < props.episodeCount
+            const image = anime.coverImage.large ?? anime.coverImage.extraLarge
             return (
-              <article className="anilist-result" key={anime.id}>
-                {anime.coverImage.large || anime.coverImage.extraLarge ? <img src={anime.coverImage.large ?? anime.coverImage.extraLarge ?? ''} alt="" onError={(event) => { event.currentTarget.style.display = 'none' }} /> : <div className="anilist-no-cover"><Layers size={16} aria-hidden="true" /></div>}
-                <div className="anilist-result-content">
-                  <strong>{title}</strong>
-                  {anime.title.english && anime.title.english !== title && <span className="anilist-alt-title">{anime.title.english}</span>}
-                  <span className="anilist-meta">{year ?? 'Ano ?'} · {anime.episodes == null ? 'Episódios ?' : `${anime.episodes} ep.`} · {formatAniListValue(anime.format)}</span>
-                  {episodeMismatch && <span className="anilist-warning">A pasta tem {props.episodeCount} episódios identificados; este registro lista {anime.episodes}.</span>}
-                  {anime.title.native && <span className="anilist-native">{anime.title.native}</span>}
-                  <div className="anilist-result-actions">
-                    <a href={anime.siteUrl ?? `https://anilist.co/anime/${anime.id}`} target="_blank" rel="noreferrer" onClick={(event) => { event.preventDefault(); props.onOpenPage(anime.id) }}>Ver no AniList <ExternalLink size={12} aria-hidden="true" /></a>
-                    <button className="button button-secondary" type="button" disabled={busy || disabled || !props.canAssociate} onClick={() => props.onChoose(anime)}>{busy ? 'Salvando…' : 'Associar'}</button>
-                  </div>
+              <li key={anime.id}>
+                {image ? <img src={image} alt="" onError={(event) => { event.currentTarget.style.visibility = 'hidden' }} /> : <span className="no-cover" />}
+                <div className="anilist-result-text">
+                  <b>{title}</b>
+                  {anime.title.english && anime.title.english !== title && <span>{anime.title.english}</span>}
+                  <span className="dim">{year ?? '?'} · {anime.episodes == null ? '? ep.' : `${anime.episodes} ep.`} · {formatAniListValue(anime.format)}</span>
+                  {episodeMismatch && <span className="warn-text">A pasta tem {props.episodeCount} episódios; este registro lista {anime.episodes}.</span>}
+                  <span className="anilist-result-actions">
+                    <button className="button button-small" type="button" disabled={busy || disabled || !props.canAssociate} onClick={() => props.onChoose(anime)}>Usar este</button>
+                    <a href={anime.siteUrl ?? `https://anilist.co/anime/${anime.id}`} target="_blank" rel="noreferrer" onClick={(event) => { event.preventDefault(); props.onOpenPage(anime.id) }}>Abrir <ExternalLink size={11} aria-hidden="true" /></a>
+                  </span>
                 </div>
-              </article>
+              </li>
             )
           })}
-        </div>
+        </ul>
       )}
-      <p className="anilist-footnote">Os dados são públicos e consultados sob demanda. A associação é salva localmente e altera apenas a prévia.</p>
     </section>
   )
 }
@@ -125,39 +129,20 @@ export function DestinationTree({ result }: { result: ScanResult }) {
   }).filter((group) => group.items.length > 0)
 
   return (
-    <section className="side-card tree-card">
-      <div className="side-card-title"><h3>Estrutura de destino</h3><span>{total} ARQUIVO(S)</span></div>
-      <div className="tree-root"><ChevronDown size={12} strokeWidth={1.8} aria-hidden="true" /><span className="tree-folder"><Folder size={14} strokeWidth={1.8} aria-hidden="true" /></span><strong>{result.destinationFolderName}</strong></div>
+    <section className="pane-section">
+      <div className="section-head"><h3>Estrutura no destino</h3><span className="dim">{total} arquivo(s)</span></div>
       {visible.length > 0 ? (
-        <div className={`tree-children ${expanded ? 'tree-expanded' : ''}`}>
+        <div className="tree">
+          <div className="tree-node tree-root"><ChevronDown size={12} aria-hidden="true" />{result.destinationFolderName}</div>
           {visible.map((group) => (
-            <div className="tree-group" key={group.folder}>
-              <div className="tree-season"><Folder size={13} strokeWidth={1.8} aria-hidden="true" />{group.folder}</div>
-              {group.items.map((item) => <div className="tree-file" key={`${group.folder}/${item}`}><FileText size={11} strokeWidth={1.8} aria-hidden="true" /><span>{item}</span></div>)}
+            <div key={group.folder}>
+              <div className="tree-node tree-folder"><ChevronDown size={12} aria-hidden="true" />{group.folder}</div>
+              {group.items.map((item) => <div className="tree-node tree-file" key={`${group.folder}/${item}`}>{item}</div>)}
             </div>
           ))}
-          {total > TREE_PREVIEW_LIMIT && <button className="tree-more" onClick={() => setExpanded(!expanded)}>{expanded ? 'Mostrar menos' : `+ ${total - TREE_PREVIEW_LIMIT} arquivo(s)`}</button>}
+          {total > TREE_PREVIEW_LIMIT && <button className="link-button tree-more" onClick={() => setExpanded(!expanded)}>{expanded ? 'Mostrar menos' : <>Mais {total - TREE_PREVIEW_LIMIT} <ChevronRight size={11} aria-hidden="true" /></>}</button>}
         </div>
-      ) : <div className="tree-empty">Ainda não há nomes prontos para mostrar.</div>}
-    </section>
-  )
-}
-
-export function ReviewQueueCard({ pendingCount, onStart }: { pendingCount: number; onStart: () => void }) {
-  if (pendingCount === 0) {
-    return (
-      <section className="side-card review-queue review-queue-done">
-        <div className="side-card-title"><h3>Tudo identificado</h3><span>PRONTO</span></div>
-        <p>Nenhum arquivo precisa de revisão. Gere o plano para conferir os destinos antes de copiar.</p>
-        <div className="rules-list"><div><span className="rule-check"><Check size={11} strokeWidth={2} aria-hidden="true" /></span><span>Origem nunca é alterada</span></div><div><span className="rule-check"><Check size={11} strokeWidth={2} aria-hidden="true" /></span><span>Conflitos bloqueiam a aprovação</span></div><div><span className="rule-check"><Check size={11} strokeWidth={2} aria-hidden="true" /></span><span>Cópia verificada por SHA-256</span></div></div>
-      </section>
-    )
-  }
-  return (
-    <section className="side-card review-queue">
-      <div className="side-card-title"><h3>Revisão pendente</h3><span>{pendingCount} ARQUIVO(S)</span></div>
-      <p>Esses arquivos impedem a aprovação do plano. Corrija o episódio, classifique como especial/filme ou ignore o arquivo.</p>
-      <button className="button button-primary" onClick={onStart}>Começar revisão <ArrowRight size={14} aria-hidden="true" /></button>
+      ) : <p className="hint">Nenhum nome pronto ainda.</p>}
     </section>
   )
 }

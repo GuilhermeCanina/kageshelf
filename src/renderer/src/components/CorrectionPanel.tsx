@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowRight, Check, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import type { ContentKind, PreviewRow } from '../../../shared/types'
 import { formatBytes } from '../lib/format'
+import { confidenceLabel } from './ui'
 
 export interface CorrectionDraft {
   kind: ContentKind
@@ -53,53 +54,64 @@ export function CorrectionPanel({ row, busy, disabled, error, pendingCount, onSa
 
   const controlsDisabled = busy || disabled
   return (
-    <section className="side-card detail-card correction-card" aria-label="Revisão do episódio">
-      <div className="side-card-title">
-        <h3>Revisão do episódio</h3>
-        <button className="icon-button" onClick={onClose} aria-label="Fechar revisão"><X size={14} aria-hidden="true" /></button>
+    <section className="pane-section" aria-label="Arquivo selecionado">
+      <div className="section-head">
+        <h3>Arquivo</h3>
+        <button className="icon-button" onClick={onClose} aria-label="Fechar"><X size={14} aria-hidden="true" /></button>
       </div>
-      <div className="detail-content">
-        <strong>{row.originalName}</strong>
-        <p>{row.note}</p>
-        <div className="detail-line"><span>Tamanho</span><b>{formatBytes(row.sizeBytes)}</b></div>
-        <div className="detail-line"><span>Método</span><b>{row.method}</b></div>
-        <div className="detail-line"><span>Estado</span><b>{row.manuallyCorrected ? (row.status === 'excluded' ? 'Ignorado manualmente' : 'Correção manual') : row.statusLabel}</b></div>
-      </div>
-      <form className="correction-form" onSubmit={submit}>
-        <label htmlFor="contentKind">Tipo de conteúdo</label>
-        <select id="contentKind" value={kind} disabled={controlsDisabled} onChange={(event) => {
-          const next = event.target.value as ContentKind
-          setKind(next)
-          if (next === 'episode' && season === '0') setSeason('1')
-        }}>
-          <option value="episode">Episódio de temporada</option>
-          <option value="special">Especial (Season 00)</option>
-          <option value="movie">Filme</option>
-          <option value="excluded">Ignorar arquivo (não copiar)</option>
-        </select>
+      <p className="file-title">{row.originalName}</p>
+      <dl className="props">
+        {row.relativePath !== row.originalName && <><dt>Pasta</dt><dd>{row.relativePath.slice(0, row.relativePath.length - row.originalName.length - 1)}</dd></>}
+        <dt>Tamanho</dt><dd>{formatBytes(row.sizeBytes)}</dd>
+        <dt>Detecção</dt><dd>{row.method}</dd>
+        <dt>Confiança</dt><dd>{confidenceLabel(row)}</dd>
+        <dt>Estado</dt><dd>{row.manuallyCorrected ? (row.status === 'excluded' ? 'Ignorado manualmente' : 'Corrigido manualmente') : row.statusLabel}</dd>
+        {row.outputRelativePath && <><dt>Destino</dt><dd className="path">{row.outputRelativePath}</dd></>}
+      </dl>
+      {row.status !== 'identified' && row.note && <p className="note">{row.note}</p>}
+
+      <form className="correction" onSubmit={submit}>
+        <div className="form-row">
+          <label htmlFor="contentKind">Tipo</label>
+          <select id="contentKind" value={kind} disabled={controlsDisabled} onChange={(event) => {
+            const next = event.target.value as ContentKind
+            setKind(next)
+            if (next === 'episode' && season === '0') setSeason('1')
+          }}>
+            <option value="episode">Episódio</option>
+            <option value="special">Especial (Season 00)</option>
+            <option value="movie">Filme</option>
+            <option value="excluded">Ignorar (não copiar)</option>
+          </select>
+        </div>
         {kind === 'episode' && (
-          <div className="correction-input-grid">
-            <div><label htmlFor="episodeSeason">Temporada</label><input id="episodeSeason" type="number" disabled={controlsDisabled} min="1" max="99" step="1" value={season} onChange={(event) => setSeason(event.target.value)} required /></div>
-            <div><label htmlFor="episodeNumber">Episódio</label><input id="episodeNumber" ref={episodeInput} type="number" disabled={controlsDisabled} min="1" max="999" step="1" value={episode} onChange={(event) => setEpisode(event.target.value)} required /></div>
+          <div className="form-row form-row-pair">
+            <label htmlFor="episodeSeason">Temporada</label>
+            <input id="episodeSeason" type="number" disabled={controlsDisabled} min="1" max="99" step="1" value={season} onChange={(event) => setSeason(event.target.value)} required />
+            <label htmlFor="episodeNumber">Episódio</label>
+            <input id="episodeNumber" ref={episodeInput} type="number" disabled={controlsDisabled} min="1" max="999" step="1" value={episode} onChange={(event) => setEpisode(event.target.value)} required />
           </div>
         )}
         {kind === 'special' && (
-          <div className="correction-input-grid">
-            <div><label>Temporada</label><div className="fixed-season">Season 00</div></div>
-            <div><label htmlFor="specialNumber">Número do especial</label><input id="specialNumber" ref={episodeInput} type="number" disabled={controlsDisabled} min="1" max="999" step="1" value={episode} onChange={(event) => setEpisode(event.target.value)} required /></div>
+          <div className="form-row">
+            <label htmlFor="specialNumber">Número</label>
+            <input id="specialNumber" ref={episodeInput} type="number" disabled={controlsDisabled} min="1" max="999" step="1" value={episode} onChange={(event) => setEpisode(event.target.value)} required />
           </div>
         )}
-        {kind === 'movie' && <p className="correction-help">O filme será proposto na raiz da biblioteca, sem pasta Season.</p>}
-        {kind === 'excluded' && <p className="correction-help">O arquivo e as legendas pareadas ficam fora do plano. Útil para aberturas sem créditos, prévias e cópias duplicadas.</p>}
-        {error && <div className="anilist-message anilist-error" role="alert">{error}</div>}
-        <button className="button button-primary correction-save" type="submit" disabled={controlsDisabled}><Check size={14} aria-hidden="true" /> {busy ? 'Salvando…' : kind === 'excluded' ? 'Ignorar arquivo' : 'Salvar correção'}</button>
-        {row.manuallyCorrected && <button className="button button-secondary correction-reset" type="button" disabled={controlsDisabled} onClick={onRemove}>Restaurar identificação automática</button>}
+        {kind === 'movie' && <p className="hint">Vai para a raiz da biblioteca, sem pasta Season.</p>}
+        {kind === 'excluded' && <p className="hint">O arquivo e as legendas pareadas ficam fora do plano.</p>}
+        {error && <p className="field-error" role="alert">{error}</p>}
+        <div className="form-actions">
+          {row.manuallyCorrected && <button className="button" type="button" disabled={controlsDisabled} onClick={onRemove}>Desfazer correção</button>}
+          <button className="button button-primary" type="submit" disabled={controlsDisabled}>{busy ? 'Salvando…' : 'Aplicar'}</button>
+        </div>
       </form>
-      {row.outputRelativePath && <div className="detail-proposed"><small>CAMINHO PROPOSTO</small><code>{row.outputRelativePath}</code></div>}
-      <div className="correction-next">
-        <span>{pendingCount === 0 ? 'Nenhum arquivo pendente de revisão.' : `${pendingCount} arquivo(s) ainda precisam de revisão.`}</span>
-        <button className="button button-secondary" type="button" onClick={onNextPending} disabled={pendingCount === 0 || busy}>Próximo pendente <ArrowRight size={14} aria-hidden="true" /></button>
-      </div>
+      {pendingCount > 0 && (
+        <div className="next-pending">
+          <span>{pendingCount} pendente(s)</span>
+          <button className="button" type="button" onClick={onNextPending} disabled={busy}>Próximo pendente</button>
+        </div>
+      )}
     </section>
   )
 }
