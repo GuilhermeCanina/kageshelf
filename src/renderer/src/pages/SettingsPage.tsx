@@ -1,4 +1,5 @@
 import { APP_VERSION } from '../lib/format'
+import { PageHeading } from '../components/Shell'
 
 const recognizedExamples = [
   ['[Grupo] Título - 05 (1080p) [HASH]', 'Episódio 5'],
@@ -12,7 +13,7 @@ const recognizedExamples = [
 export function SettingsPage() {
   return (
     <section className="page-content">
-      <div className="page-heading"><div><div className="eyebrow">PREFERÊNCIAS</div><h1>Configurações</h1><p>Comportamento do aplicativo e formatos reconhecidos.</p></div></div>
+      <PageHeading page="Configurações" eyebrow="Preferências" title="Configurações" description="Comportamento do aplicativo e formatos reconhecidos." />
       <div className="settings-card">
         <h3>Versão e comportamento</h3>
         <div className="setting-row"><div><strong>Versão do aplicativo</strong><p>KageShelf {APP_VERSION}</p></div><span className="setting-value">Estável</span></div>

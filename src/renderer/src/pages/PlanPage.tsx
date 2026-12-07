@@ -1,6 +1,7 @@
 import { AlertTriangle, CircleDot, ClipboardList, EyeOff, FileText, FileVideo, Info, RefreshCw } from 'lucide-react'
 import type { ExecutionProgress, ExecutionResult, OrganizationPlan, PlanItemStatus, RollbackResult } from '../../../shared/types'
 import { Alert, ProgressBar } from '../components/ui'
+import { PageHeading } from '../components/Shell'
 import { formatBytes, formatDateTime, planStatusLabels } from '../lib/format'
 
 export type PlanFilter = 'all' | PlanItemStatus
@@ -56,14 +57,13 @@ export function PlanPage(props: PlanPageProps) {
 
   return (
     <section className="page-content plan-page">
-      <div className="page-heading">
-        <div>
-          <div className="eyebrow">CÓPIA VERIFICADA</div>
-          <h1>Plano de organização</h1>
-          <p>Revalide, aprove e confirme antes de copiar. Cada arquivo é verificado por SHA-256.</p>
-        </div>
-        <div className="read-only-tag"><CircleDot size={14} strokeWidth={1.8} aria-hidden="true" /> {executionBusy ? 'CÓPIA EM ANDAMENTO' : executionResult?.status === 'completed' ? 'CÓPIA CONCLUÍDA' : 'EXECUÇÃO CONTROLADA'}</div>
-      </div>
+      <PageHeading
+        page="Plano"
+        eyebrow="Cópia verificada"
+        title="Plano de organização"
+        description="Revalide, aprove e confirme antes de copiar. Cada arquivo é verificado por SHA-256."
+        aside={<div className="read-only-tag"><CircleDot size={14} strokeWidth={1.8} aria-hidden="true" /> {executionBusy ? 'Cópia em andamento' : executionResult?.status === 'completed' ? 'Cópia concluída' : 'Execução controlada'}</div>}
+      />
 
       {props.planError && <Alert tone="error" title="Plano não aprovado" onClose={props.onDismissPlanError}>{props.planError}</Alert>}
       {props.planNotice && !props.planError && <Alert tone="info" onClose={props.onDismissPlanNotice}>{props.planNotice}</Alert>}

@@ -1,50 +1,72 @@
-import { Check, ClipboardList, History, Home, Layers, List, Settings, type LucideIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { Check } from 'lucide-react'
 import { APP_VERSION } from '../lib/format'
 
 export type NavItem = 'Início' | 'Prévia' | 'Plano' | 'Relatórios' | 'Configurações'
 
-const navItems: Array<{ label: NavItem; icon: LucideIcon }> = [
-  { label: 'Início', icon: Home },
-  { label: 'Prévia', icon: List },
-  { label: 'Plano', icon: ClipboardList },
-  { label: 'Relatórios', icon: History },
-  { label: 'Configurações', icon: Settings }
-]
+/** Each page gets an index and a kanji used as its watermark. */
+export const pageMeta: Record<NavItem, { index: string; kanji: string; reading: string }> = {
+  'Início': { index: '01', kanji: '始', reading: 'hajime' },
+  'Prévia': { index: '02', kanji: '見', reading: 'miru' },
+  'Plano': { index: '03', kanji: '計', reading: 'keikaku' },
+  'Relatórios': { index: '04', kanji: '録', reading: 'kiroku' },
+  'Configurações': { index: '05', kanji: '設', reading: 'settei' }
+}
+
+const navItems = Object.keys(pageMeta) as NavItem[]
+
+export function HankoMark({ size = 40 }: { size?: number }) {
+  return <span className="hanko" style={{ width: size, height: size, fontSize: size * 0.62 }} aria-hidden="true">影</span>
+}
 
 export function Sidebar({ active, counts, onNavigate }: { active: NavItem; counts: Partial<Record<NavItem, number>>; onNavigate: (item: NavItem) => void }) {
   return (
     <aside className="sidebar">
       <div className="brand-block">
-        <div className="brand-mark"><Layers size={23} strokeWidth={1.7} aria-hidden="true" /></div>
+        <HankoMark />
         <div className="brand-copy">
-          <div className="brand-title">Kage<span>Shelf</span></div>
-          <div className="brand-version">PARA JELLYFIN</div>
+          <div className="brand-title">KageShelf</div>
+          <div className="brand-version">影の棚 · para Jellyfin</div>
         </div>
       </div>
 
-      <div className="nav-label">WORKSPACE</div>
       <nav className="side-nav" aria-label="Navegação principal">
         {navItems.map((item) => (
-          <button key={item.label} className={`nav-item ${active === item.label ? 'active' : ''}`} aria-current={active === item.label ? 'page' : undefined} onClick={() => onNavigate(item.label)}>
-            <span className="nav-glyph"><item.icon size={17} strokeWidth={1.8} aria-hidden="true" /></span>
-            <span>{item.label}</span>
-            {counts[item.label] !== undefined && <span className="nav-count">{counts[item.label]}</span>}
+          <button key={item} className={`nav-item ${active === item ? 'active' : ''}`} aria-current={active === item ? 'page' : undefined} onClick={() => onNavigate(item)}>
+            <span className="nav-index">{pageMeta[item].index}</span>
+            <span className="nav-label-text">{item}</span>
+            {counts[item] !== undefined && <span className="nav-count">{counts[item]}</span>}
           </button>
         ))}
       </nav>
 
       <div className="sidebar-spacer" />
       <div className="sidebar-safety">
-        <div className="safety-icon"><Check size={14} strokeWidth={2.2} aria-hidden="true" /></div>
+        <div className="safety-icon"><Check size={13} strokeWidth={2.4} aria-hidden="true" /></div>
         <div>
           <strong>Modo seguro</strong>
           <p>A origem nunca é alterada. Cópias exigem aprovação e confirmação.</p>
         </div>
       </div>
       <div className="sidebar-footer">
-        <span className="online-dot" /> KageShelf {APP_VERSION}
+        <span className="online-dot" /> v{APP_VERSION} · local
       </div>
     </aside>
+  )
+}
+
+export function PageHeading({ page, eyebrow, title, description, aside }: { page: NavItem; eyebrow: string; title: string; description: ReactNode; aside?: ReactNode }) {
+  const meta = pageMeta[page]
+  return (
+    <div className="page-heading">
+      <span className="page-kanji" aria-hidden="true">{meta.kanji}</span>
+      <div>
+        <div className="eyebrow"><span>{meta.index}</span>{eyebrow}</div>
+        <h1>{title}</h1>
+        <p>{description}</p>
+      </div>
+      {aside}
+    </div>
   )
 }
 

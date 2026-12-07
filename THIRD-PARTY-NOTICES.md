@@ -1,6 +1,6 @@
 # Third-party notices
 
-KageShelf uses React, React DOM, and Lucide React. Their applicable notices are reproduced below. The Electron distribution also contains Chromium/Electron license notices supplied by Electron.
+KageShelf uses React, React DOM, Lucide React and the IBM Plex Sans, IBM Plex Mono and Shippori Mincho typefaces. Their applicable notices are reproduced or referenced below. The Electron distribution also contains Chromium/Electron license notices supplied by Electron.
 
 ## React and React DOM — MIT License
 
@@ -33,3 +33,12 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 Official license sources: [React](https://github.com/facebook/react/blob/main/LICENSE) · [Lucide](https://github.com/lucide-icons/lucide/blob/main/LICENSE).
+
+## Fonts — SIL Open Font License 1.1
+
+The interface bundles the following typefaces through the `@fontsource` packages. Each is distributed under the [SIL Open Font License, Version 1.1](https://openfontlicense.org/open-font-license-official-text/); the full license text ships with each package (`node_modules/@fontsource/*/LICENSE`).
+
+- **IBM Plex Sans** and **IBM Plex Mono** — Copyright © 2017 IBM Corp. with Reserved Font Name "Plex".
+- **Shippori Mincho** — Copyright 2021 The Shippori Mincho Project Authors (https://github.com/fontdasu/ShipporiMincho).
+
+`src/renderer/src/assets/fonts/kage-glyphs-800.woff2` is a modified version of Shippori Mincho ExtraBold: a subset containing only the kanji used in the interface (影棚始見計録設), renamed to "KageShelf Glyphs" as the license requires for modified versions. Its license text is in `src/renderer/src/assets/fonts/OFL-ShipporiMincho.txt`.

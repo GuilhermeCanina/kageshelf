@@ -3,9 +3,10 @@ import { ArrowRight, Check, ChevronDown, ExternalLink, FileText, Folder, Layers 
 import type { AniListAnime } from '../../../shared/anilistTypes'
 import type { ScanResult } from '../../../shared/types'
 import { formatAniListValue } from '../lib/format'
+import { ShelfArt } from './ShelfArt'
 
 function CoverPlaceholder() {
-  return <div className="cover-placeholder" aria-hidden="true"><Layers size={20} strokeWidth={1.6} /></div>
+  return <div className="cover-placeholder" aria-hidden="true"><ShelfArt compact /></div>
 }
 
 export function SeriesCard({ result, anime }: { result: ScanResult; anime: AniListAnime | null }) {

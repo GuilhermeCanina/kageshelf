@@ -1,6 +1,7 @@
 import { ArrowRight, History, RefreshCw } from 'lucide-react'
 import type { ExecutionHistoryEntry, ExecutionProgress } from '../../../shared/types'
 import { Alert, ProgressBar } from '../components/ui'
+import { PageHeading } from '../components/Shell'
 import { executionStatusLabels, executionStatusTone, formatBytes, formatDateTime } from '../lib/format'
 
 interface HistoryPageProps {
@@ -25,16 +26,13 @@ export function HistoryPage(props: HistoryPageProps) {
   const { entries, busy, progress } = props
   return (
     <section className="page-content">
-      <div className="page-heading">
-        <div>
-          <div className="eyebrow">HISTÓRICO LOCAL</div>
-          <h1>Execuções</h1>
-          <p>Operações salvas localmente. Execuções interrompidas podem ser retomadas após revalidar origem e destino.</p>
-        </div>
-        <button className="button button-secondary" onClick={props.onRefresh} disabled={busy}>
-          <RefreshCw size={14} className={busy ? 'spin-icon' : undefined} aria-hidden="true" /> {busy ? 'Atualizando…' : 'Atualizar'}
-        </button>
-      </div>
+      <PageHeading
+        page="Relatórios"
+        eyebrow="Histórico local"
+        title="Execuções"
+        description="Operações salvas localmente. Execuções interrompidas podem ser retomadas após revalidar origem e destino."
+        aside={<button className="button button-secondary" onClick={props.onRefresh} disabled={busy}><RefreshCw size={14} className={busy ? 'spin-icon' : undefined} aria-hidden="true" /> {busy ? 'Atualizando…' : 'Atualizar'}</button>}
+      />
 
       {props.error && <Alert tone="error" onClose={props.onDismissError}>{props.error}</Alert>}
       {props.executionError && <Alert tone="error" onClose={props.onDismissExecutionError}>{props.executionError}</Alert>}

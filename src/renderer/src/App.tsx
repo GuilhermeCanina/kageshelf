@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRight, CheckCircle2, CircleDot, ClipboardList, FileText, Folder, FolderOpen, HardDrive, Plus, RefreshCw, Search, ShieldCheck } from 'lucide-react'
+import { ArrowRight, CircleDot, ClipboardList, Folder, FolderOpen, RefreshCw, Search, ShieldCheck } from 'lucide-react'
 import type { EpisodeCorrection, ExecutionHistoryEntry, ExecutionProgress, ExecutionResult, RollbackResult, ScanResult, PreviewRow, OrganizationPlan } from '../../shared/types'
 import type { AniListAnime } from '../../shared/anilistTypes'
 import { aniListYear, applyAniListMetadataToPreview, applyEpisodeCorrectionsToPreview, countPreviewRows, preferredAniListTitle, revalidatePreview } from '../../shared/previewMetadata'
 import { planBlockerMessages, planCanBeApproved, previewSignature } from '../../shared/organizationPlan'
 import { Alert, useConfirm } from './components/ui'
-import { Sidebar, WorkflowStepper, type NavItem, type WorkflowStep } from './components/Shell'
+import { PageHeading, Sidebar, WorkflowStepper, type NavItem, type WorkflowStep } from './components/Shell'
 import { filterPreviewRows, PreviewTable, rowNeedsReview, type PreviewFilter } from './components/PreviewTable'
 import { CorrectionPanel, type CorrectionDraft } from './components/CorrectionPanel'
 import { AniListPanel, DestinationTree, ReviewQueueCard, SeriesCard } from './components/LibraryPanels'
+import { ShelfArt } from './components/ShelfArt'
 import { PlanPage, type PlanFilter } from './pages/PlanPage'
 import { HistoryPage } from './pages/HistoryPage'
 import { SettingsPage } from './pages/SettingsPage'
@@ -17,8 +18,8 @@ import { errorMessage, formatBytes } from './lib/format'
 function EmptyState({ onPick }: { onPick: () => void }) {
   return (
     <div className="empty-state">
-      <div className="empty-illustration"><FolderOpen size={31} strokeWidth={1.7} aria-hidden="true" /><i><Plus size={14} strokeWidth={2} aria-hidden="true" /></i></div>
-      <h2>Vamos organizar seus animes?</h2>
+      <ShelfArt className="empty-illustration" />
+      <h2>Vamos arrumar a estante?</h2>
       <p>Escolha a pasta de uma série. O KageShelf identifica os episódios, sugere nomes no padrão do Jellyfin e só copia depois da sua aprovação. A origem permanece intacta.</p>
       <button className="button button-primary" onClick={onPick}>Escolher pasta de origem</button>
     </div>
@@ -768,14 +769,13 @@ export default function App() {
           />
         ) : (
           <section className="page-content">
-            <div className="page-heading">
-              <div>
-                <div className="eyebrow">ORGANIZAÇÃO DE ANIMES PARA JELLYFIN</div>
-                <h1>{activeNav === 'Prévia' ? 'Prévia da biblioteca' : 'Sua biblioteca, sob controle.'}</h1>
-                <p>{activeNav === 'Prévia' ? 'Revise a identificação e os nomes propostos antes de qualquer operação.' : 'Analise os arquivos e prepare uma estrutura organizada para o Jellyfin.'}</p>
-              </div>
-              <div className="read-only-tag"><CircleDot size={14} strokeWidth={1.8} aria-hidden="true" /> PRÉVIA SOMENTE LEITURA</div>
-            </div>
+            <PageHeading
+              page={activeNav === 'Prévia' ? 'Prévia' : 'Início'}
+              eyebrow={activeNav === 'Prévia' ? 'Revisão da biblioteca' : 'Organização de animes para Jellyfin'}
+              title={activeNav === 'Prévia' ? 'Prévia da biblioteca' : 'Sua estante, em ordem.'}
+              description={activeNav === 'Prévia' ? 'Revise a identificação e os nomes propostos antes de qualquer operação.' : 'Analise uma pasta de episódios e prepare uma estrutura que o Jellyfin entende de primeira.'}
+              aside={<div className="read-only-tag"><CircleDot size={14} strokeWidth={1.8} aria-hidden="true" /> Somente leitura</div>}
+            />
 
             <section className="paths-card">
               <div className="path-field">
@@ -804,13 +804,13 @@ export default function App() {
             {result ? (
               <>
                 <div className="stats-grid">
-                  <div className="stat-card"><div className="stat-icon icon-purple"><FolderOpen size={21} strokeWidth={1.8} aria-hidden="true" /></div><div className="stat-body"><strong>{result.videoCount}</strong><span>Vídeos encontrados</span></div><div className="stat-foot">{rowCounts.excluded > 0 ? `${rowCounts.excluded} ignorado(s) manualmente` : 'Arquivos de vídeo'}</div></div>
-                  <div className="stat-card"><div className="stat-icon icon-green"><FileText size={21} strokeWidth={1.8} aria-hidden="true" /></div><div className="stat-body"><strong>{result.subtitleCount}</strong><span>Legendas encontradas</span></div><div className="stat-foot">Incluídas no plano quando pareadas</div></div>
-                  <div className="stat-card"><div className="stat-icon icon-blue"><HardDrive size={21} strokeWidth={1.8} aria-hidden="true" /></div><div className="stat-body"><strong>{formatBytes(result.totalVideoBytes)}</strong><span>Tamanho total dos vídeos</span></div><div className="stat-foot">Leitura concluída</div></div>
-                  <button className={`stat-card stat-card-action ${filter === 'review' ? 'stat-card-active' : ''}`} onClick={() => setFilter(filter === 'review' ? 'all' : 'review')} disabled={rowCounts.needsReview === 0} aria-pressed={filter === 'review'}>
-                    <div className="stat-icon icon-amber"><CheckCircle2 size={21} strokeWidth={1.8} aria-hidden="true" /></div>
-                    <div className="stat-body"><strong>{rowCounts.identified}<small> / {result.videoCount - rowCounts.excluded}</small></strong><span>Identificados</span></div>
-                    <div className="stat-foot">{rowCounts.needsReview ? `${rowCounts.needsReview} exigem revisão · ${filter === 'review' ? 'mostrar todos' : 'filtrar'}` : 'Nenhuma revisão pendente'}</div>
+                  <div className="stat-card"><span className="stat-label">Vídeos</span><strong>{result.videoCount}</strong><div className="stat-foot">{rowCounts.excluded > 0 ? `${rowCounts.excluded} ignorado(s) manualmente` : 'encontrados na origem'}</div></div>
+                  <div className="stat-card"><span className="stat-label">Legendas</span><strong>{result.subtitleCount}</strong><div className="stat-foot">entram no plano quando pareadas</div></div>
+                  <div className="stat-card"><span className="stat-label">Tamanho</span><strong>{formatBytes(result.totalVideoBytes)}</strong><div className="stat-foot">total dos vídeos</div></div>
+                  <button className={`stat-card stat-card-action ${filter === 'review' ? 'stat-card-active' : ''} ${rowCounts.needsReview > 0 ? 'stat-card-attention' : 'stat-card-done'}`} onClick={() => setFilter(filter === 'review' ? 'all' : 'review')} disabled={rowCounts.needsReview === 0} aria-pressed={filter === 'review'}>
+                    <span className="stat-label">Identificados</span>
+                    <strong>{rowCounts.identified}<small> / {result.videoCount - rowCounts.excluded}</small></strong>
+                    <div className="stat-foot">{rowCounts.needsReview ? `${rowCounts.needsReview} exigem revisão · ${filter === 'review' ? 'mostrar todos' : 'filtrar →'}` : 'nenhuma revisão pendente'}</div>
                   </button>
                 </div>
 
