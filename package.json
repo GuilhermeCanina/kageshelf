@@ -1,6 +1,6 @@
 {
   "name": "kageshelf",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "private": true,
   "description": "Cross-platform desktop organizer for local anime libraries prepared for Jellyfin.",
   "main": "./out/main/index.js",
@@ -18,20 +18,20 @@
     "package:windows:nsis": "npm run validate && electron-builder --win nsis --x64 --publish never"
   },
   "dependencies": {
-    "lucide-react": "1.64.0",
+    "lucide-react": "1.88.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@types/node": "^24.0.0",
-    "@types/react": "^19.0.0",
+    "@types/node": "^24.19.4",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^5.0.0",
-    "electron": "^45.1.0",
+    "electron": "^45.6.1",
     "electron-builder": "26.18.0",
     "electron-vite": "^6.0.0",
     "typescript": "^5.9.3",
-    "vite": "^7.1.12",
+    "vite": "^7.3.8",
     "vitest": "^4.1.12"
   },
   "build": {

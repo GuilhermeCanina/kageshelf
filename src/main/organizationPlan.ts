@@ -244,9 +244,17 @@ export async function buildOrganizationPlan(result: ScanResult, aniListId: numbe
   for (const file of actualMedia) currentByPath.set(relativeKey(file.relativePath, caseInsensitive), file)
   const itemByVideoPath = new Map<string, OrganizationPlanItem>()
   const items: OrganizationPlanItem[] = []
+  const excludedRelativePaths: string[] = []
+  const excludedVideoKeys = new Set<string>()
 
   for (const row of result.rows) {
     const relativePath = normalizeRelative(row.relativePath)
+    if (row.status === 'excluded') {
+      // Still part of the freshness snapshot above; only the copy is skipped.
+      excludedRelativePaths.push(relativePath)
+      excludedVideoKeys.add(relativeKey(relativePath, caseInsensitive))
+      continue
+    }
     let statusAndReason = statusLabelForRow(row)
     let destinationRelativePath: string | null = null
     const current = currentByPath.get(relativeKey(relativePath, caseInsensitive))
@@ -337,7 +345,11 @@ export async function buildOrganizationPlan(result: ScanResult, aniListId: numbe
       })
       const candidates = globalCandidates
 
-      if (candidates.length === 0) {
+      if (candidates.length === 1 && excludedVideoKeys.has(relativeKey(candidates[0].relativePath, caseInsensitive))) {
+        // The paired video was manually excluded; its subtitle follows it.
+        excludedRelativePaths.push(subtitle.relativePath)
+        continue
+      } else if (candidates.length === 0) {
         status = 'review'
         reason = 'Não encontrei um vídeo com nome-base correspondente. A legenda não receberá destino automaticamente.'
       } else if (candidates.length > 1) {
@@ -462,6 +474,7 @@ export async function buildOrganizationPlan(result: ScanResult, aniListId: numbe
   if (summary.conflict > 0) warnings.push(`${summary.conflict} conflito(s) precisam ser resolvidos; arquivos existentes não serão sobrescritos.`)
   if (summary.pending > 0) warnings.push(`${summary.pending} item(ns) estão pendentes porque a análise está desatualizada ou incompleta.`)
   if (summary.ready === 0) warnings.push('Nenhum item está pronto para uma futura organização.')
+  if (excludedRelativePaths.length > 0) warnings.push(`${excludedRelativePaths.length} arquivo(s) ignorado(s) manualmente não serão copiados.`)
 
   return {
     id: randomUUID(),
@@ -479,6 +492,7 @@ export async function buildOrganizationPlan(result: ScanResult, aniListId: numbe
     destinationLibrarySnapshot,
     destinationLibrarySummary,
     items,
+    excludedRelativePaths: excludedRelativePaths.sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })),
     summary,
     warnings: [...new Set(warnings)],
     validation: null,

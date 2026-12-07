@@ -66,12 +66,12 @@ function assertTrustedRenderer(event: Electron.IpcMainInvokeEvent): void {
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
-    width: 1560,
-    height: 980,
-    minWidth: 1120,
-    minHeight: 720,
-    title: 'KageShelf 1.0.1',
-    backgroundColor: '#0b0e14',
+    width: 1360,
+    height: 860,
+    minWidth: 960,
+    minHeight: 600,
+    title: `KageShelf ${app.getVersion()}`,
+    backgroundColor: '#0e0e10',
     show: false,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.cjs'),

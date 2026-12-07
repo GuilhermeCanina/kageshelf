@@ -4,15 +4,17 @@
 
 **A local-first desktop organizer for anime libraries prepared for Jellyfin.**
 
-> **Release status:** `1.0.1` — patch release in preparation. The latest stable release is `1.0.0`; published packages are available through GitHub Releases.
+> **Release status:** `1.1.0` — feature release in preparation. The latest stable release is `1.0.1`; published packages are available through GitHub Releases.
 
 KageShelf helps you turn a folder of downloaded episodes into a reviewable, Jellyfin-friendly library structure. It is built with Electron, React, and TypeScript for Windows and Linux. Media files stay on your computer: the app scans locally and only contacts AniList when you search for anime metadata.
 
 ## Features
 
 - **Local library scanning** for supported video files and matching subtitle sidecars.
+- **Episode detection for common release names**, such as `[Group] Title - 05 (1080p) [HASH]`, `Title S2 - 05`, `Title 2nd Season - 05`, `S01E05`, `1x05`, `13v2`, `E14`, `Ep17` and `Specials/Title OVA 01`. Creditless openings/endings, PVs and trailers are flagged instead of being guessed as episodes.
 - **AniList metadata lookup** with explicit, manual association saved locally.
-- **Episode corrections** for cases where automatic filename detection needs help.
+- **Episode corrections** for cases where automatic filename detection needs help, with a guided "next pending file" review flow.
+- **Ignore files** that should not be organized (extras, samples, duplicates); they and their paired subtitles stay out of the plan.
 - **Reviewable organization plans** with proposed paths and destination-conflict checks before any copy begins.
 - **Verified copying** using SHA-256 checks, with the source files left untouched.
 - **Execution history and recovery** including cancellation, resume, and guarded rollback of files the app can prove it created.
@@ -28,7 +30,19 @@ Download the latest release from the [GitHub Releases page](https://github.com/G
 
 Windows binaries are not code-signed, so Windows SmartScreen or antivirus software may show a warning. On Linux systems without FUSE 2, an AppImage may need to be launched with `--appimage-extract-and-run`.
 
-## 1.0.1 patch notes (in preparation)
+## 1.1.0 release notes (in preparation)
+
+- Rewrite filename episode detection: release blocks in brackets or parentheses are discarded first, version tags (`v2`) are ignored, and `E14`, `Ep17_`, `#08`, `1x05`, `S01.E05`, `Title - 16 - Episode Title`, `[05]` and season hints (`S2`, `Season 2`, `2nd Season`) are recognized.
+- Fix files inside a generic `Specials/` folder being reported as ambiguous when the name carries its own marker (e.g. `OVA 01`), and ignore release-group tags such as `[SP-Subs]` when looking for special markers.
+- Allow ignoring a file during review, so a single extra no longer blocks the approval of the whole plan.
+- Read file metadata concurrently during scans.
+- Make the AniList request limiter robust to timers that fire slightly early.
+- Interface: keyboard navigation in the file list, "next pending file" during review, status filters, in-app confirmation dialogs, percentage progress bars, recognized-format reference in Settings and an error screen instead of a blank window. The version shown in the app now comes from `package.json`.
+- Split the renderer into page and component modules.
+- New dark interface: sidebar navigation, a series header with the AniList cover over a blurred backdrop and an identification progress bar, rounded file list with status pills and a side panel for corrections, AniList and the destination tree. The accent colour follows the cover colour of the associated AniList entry (now fetched together with the banner image).
+- Update Electron to 45.6.1, Vite to 7.3.8 and Lucide to 1.88.0.
+
+## 1.0.1 patch notes
 
 - Improve recovery and rollback when an interruption occurs between file publication and journal commit.
 - Prevent execution of organization plans after their reviewed inputs become stale.
@@ -82,7 +96,7 @@ Artifacts are written to `release/` and are intentionally excluded from Git. Win
 
 KageShelf starts with a read-only preview. Review the proposed organization plan and approve it explicitly before copying. Existing destination files are treated as conflicts; they are not silently overwritten. Keep a backup of important libraries and test with disposable folders before processing a large collection. Rollback is conservative and removes only files whose ownership and integrity can be verified.
 
-The app keeps the legacy local application-data directory during the rename from Jellyfin Anime Supremo so existing associations, episode corrections, and execution history remain available. The installer retains the legacy application ID to support an in-place upgrade from the release candidate. The stable `1.0.0` release was published after CI and real-platform validation. The `1.0.1` patch focuses on recovery, rollback, and application-state reliability; it should only be published after its cross-platform CI validation is complete.
+The app keeps the legacy local application-data directory during the rename from Jellyfin Anime Supremo so existing associations, episode corrections, and execution history remain available. The installer retains the legacy application ID to support an in-place upgrade from the release candidate. The stable `1.0.0` release was published after CI and real-platform validation. The `1.0.1` patch focused on recovery, rollback, and application-state reliability. The `1.1.0` release adds the new episode detection, file exclusion and interface; it should only be published after its cross-platform CI validation is complete.
 
 ## License
 

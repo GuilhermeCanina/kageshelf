@@ -9,7 +9,10 @@ export interface AniListAnime {
   coverImage: {
     large: string | null
     extraLarge: string | null
+    /** Dominant colour of the cover as `#rrggbb`, when AniList provides one. */
+    color?: string | null
   }
+  bannerImage?: string | null
   startDate: { year: number | null } | null
   seasonYear: number | null
   episodes: number | null

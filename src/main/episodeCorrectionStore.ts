@@ -37,7 +37,7 @@ function validateCorrection(input: unknown): EpisodeCorrection {
   if (!validInteger(value.sizeBytes, 0, Number.MAX_SAFE_INTEGER)) throw new Error('Tamanho de arquivo inválido na correção.')
   if (!validInteger(value.modifiedAtMs, 0, Number.MAX_SAFE_INTEGER)) throw new Error('Data de modificação inválida na correção.')
   const contentKind = value.contentKind as ContentKind
-  if (!['episode', 'special', 'movie'].includes(contentKind)) throw new Error('Tipo de conteúdo inválido.')
+  if (!['episode', 'special', 'movie', 'excluded'].includes(contentKind)) throw new Error('Tipo de conteúdo inválido.')
 
   let season: number | null = null
   let episode: number | null = null

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { scanLibrary } from '../src/main/scanEngine'
 import { buildOrganizationPlan, validateOrganizationPlan } from '../src/main/organizationPlan'
 import { planCanBeApproved, previewSignature } from '../src/shared/organizationPlan'
+import { applyEpisodeCorrectionsToPreview } from '../src/shared/previewMetadata'
 
 const tempRoots: string[] = []
 
@@ -47,6 +48,38 @@ describe('organization plan', () => {
     const validation = await validateOrganizationPlan(plan)
     expect(validation.fresh).toBe(true)
     expect(planCanBeApproved({ ...plan, validation }, previewSignature(scanned))).toBe(true)
+  })
+
+  it('leaves a manually excluded video and its paired subtitle out of an approvable plan', async () => {
+    const root = await makeTempRoot()
+    const { source, destination } = await makeLibrary(root)
+    await writeFile(path.join(source, '[#Fansub]_Ichigo_Mashimaro_-_NCOP_[1080p].mkv'), 'creditless-op')
+    await writeFile(path.join(source, '[#Fansub]_Ichigo_Mashimaro_-_NCOP_[1080p].srt'), 'creditless-op-subtitle')
+    const scanned = await scanLibrary(source, destination)
+    const extra = scanned.rows.find((row) => row.originalName.includes('NCOP'))!
+    expect(extra.status).toBe('review')
+
+    const blocked = await buildOrganizationPlan(scanned)
+    expect(blocked.summary.review).toBeGreaterThan(0)
+
+    const corrected = applyEpisodeCorrectionsToPreview(scanned, [{
+      relativePath: extra.relativePath,
+      originalName: extra.originalName,
+      sizeBytes: extra.sizeBytes,
+      modifiedAtMs: extra.modifiedAtMs,
+      contentKind: 'excluded',
+      season: null,
+      episode: null,
+      updatedAt: new Date().toISOString()
+    }])
+    expect(corrected.rows.find((row) => row.id === extra.id)?.status).toBe('excluded')
+
+    const plan = await buildOrganizationPlan(corrected)
+    expect(plan.items.some((item) => item.sourceRelativePath.includes('NCOP'))).toBe(false)
+    expect(plan.excludedRelativePaths).toHaveLength(2)
+    expect(plan.summary).toMatchObject({ ready: 3, review: 0, conflict: 0, pending: 0 })
+    const validation = await validateOrganizationPlan(plan)
+    expect(planCanBeApproved({ ...plan, validation }, previewSignature(corrected))).toBe(true)
   })
 
   it('marks an unmatched subtitle for review instead of guessing a video', async () => {
