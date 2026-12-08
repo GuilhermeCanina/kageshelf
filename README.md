@@ -41,6 +41,7 @@ Windows binaries are not code-signed, so Windows SmartScreen or antivirus softwa
 - Split the renderer into page and component modules.
 - New dark interface: sidebar navigation, a series header with the AniList cover over a blurred backdrop and an identification progress bar, rounded file list with status pills and a side panel for corrections, AniList and the destination tree. The accent colour follows the cover colour of the associated AniList entry (now fetched together with the banner image).
 - Update Electron to 45.6.1, Vite to 7.3.8 and Lucide to 1.88.0.
+- Force the build-time `tar` dependency of electron-builder to 8.x, clearing the high-severity advisories that made the release workflow's `npm audit` fail.
 
 ## 1.0.1 patch notes
 
