@@ -34,6 +34,9 @@
     "vite": "^7.3.8",
     "vitest": "^4.1.12"
   },
+  "overrides": {
+    "tar": "^8.1.5"
+  },
   "build": {
     "appId": "com.jellyfinanimesupremo.app",
     "productName": "KageShelf",
