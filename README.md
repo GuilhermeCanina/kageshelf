@@ -4,7 +4,7 @@
 
 **A local-first desktop organizer for anime libraries prepared for Jellyfin.**
 
-> **Release status:** `1.1.0` — latest stable release. Published packages are available through GitHub Releases.
+> **Release status:** `1.1.1` — latest stable release. Published packages are available through GitHub Releases.
 
 KageShelf helps you turn a folder of downloaded episodes into a reviewable, Jellyfin-friendly library structure. It is built with Electron, React, and TypeScript for Windows and Linux. Media files stay on your computer: the app scans locally and only contacts AniList when you search for anime metadata.
 
@@ -29,6 +29,10 @@ Download the latest release from the [GitHub Releases page](https://github.com/G
 - **Linux AppImage:** single-file application package.
 
 Windows binaries are not code-signed, so Windows SmartScreen or antivirus software may show a warning. On Linux systems without FUSE 2, an AppImage may need to be launched with `--appimage-extract-and-run`.
+
+## 1.1.1 patch notes
+
+- Clean the series name taken from release-style source folders (for example `Fool.Night.S01.1080p.NF.WEB-DL.DUAL.DDP5.1.H.264-VARYG` becomes `Fool Night`), so the destination follows Jellyfin's `Series Name (year)/Season 01/Series Name S01E01.mkv` layout and the AniList search starts from the real title. Season, resolution, source, codec, audio and group tags are dropped; a year in the name is kept for the folder.
 
 ## 1.1.0 release notes
 
@@ -98,7 +102,7 @@ Artifacts are written to `release/` and are intentionally excluded from Git. Win
 
 KageShelf starts with a read-only preview. Review the proposed organization plan and approve it explicitly before copying. Existing destination files are treated as conflicts; they are not silently overwritten. Keep a backup of important libraries and test with disposable folders before processing a large collection. Rollback is conservative and removes only files whose ownership and integrity can be verified.
 
-The app keeps the legacy local application-data directory during the rename from Jellyfin Anime Supremo so existing associations, episode corrections, and execution history remain available. The installer retains the legacy application ID to support an in-place upgrade from the release candidate. The stable `1.0.0` release was published after CI and real-platform validation. The `1.0.1` patch focused on recovery, rollback, and application-state reliability. The `1.1.0` release adds the new episode detection, file exclusion and interface, and was published after its cross-platform CI validation passed.
+The app keeps the legacy local application-data directory during the rename from Jellyfin Anime Supremo so existing associations, episode corrections, and execution history remain available. The installer retains the legacy application ID to support an in-place upgrade from the release candidate. The stable `1.0.0` release was published after CI and real-platform validation. The `1.0.1` patch focused on recovery, rollback, and application-state reliability. The `1.1.0` release adds the new episode detection, file exclusion and interface, and was published after its cross-platform CI validation passed. The `1.1.1` patch fixes series names taken from release-style folder names.
 
 ## License
 
