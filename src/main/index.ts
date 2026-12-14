@@ -10,6 +10,7 @@ import type { ExecutionProgress, OrganizationPlan, ScanResult } from '../shared/
 import { searchAniListAnime } from './anilist'
 import { deleteStoredAssociation, getStoredAssociation, saveStoredAssociation } from './associationStore'
 import { safeSeriesName } from '../shared/previewMetadata'
+import { seriesFolderLabel, seriesNameFromFolder } from '../shared/seriesName'
 import { deleteStoredEpisodeCorrection, getStoredEpisodeCorrections, saveStoredEpisodeCorrection } from './episodeCorrectionStore'
 import { resolveLegacyUserDataPath } from './userDataPath'
 
@@ -126,7 +127,8 @@ ipcMain.handle('path:default-destination', (event, sourcePath: unknown) => {
   assertTrustedRenderer(event)
   if (typeof sourcePath !== 'string' || !sourcePath.trim()) return ''
   const resolved = path.resolve(sourcePath.trim())
-  return path.join(path.dirname(resolved), `${path.basename(resolved)} [Jellyfin]`)
+  const label = safeSeriesName(seriesFolderLabel(seriesNameFromFolder(path.basename(resolved))))
+  return path.join(path.dirname(resolved), `${label} [Jellyfin]`)
 })
 
 ipcMain.handle('library:scan', async (event, sourcePath: unknown, destinationPath: unknown) => {
