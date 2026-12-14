@@ -132,6 +132,23 @@ describe('scanLibrary', () => {
     expect(result.mode).toBe('read-only-preview')
   })
 
+  it('limpa nomes de release na pasta de origem para o padrão do Jellyfin', async () => {
+    const temp = await makeTempRoot()
+    const source = path.join(temp, 'Fool.Night.S01.1080p.NF.WEB-DL.DUAL.DDP5.1.H.264-VARYG')
+    await mkdir(source, { recursive: true })
+    await writeFile(path.join(source, 'Fool.Night.S01E01.Red.Spider.Lily.1080p.NF.WEB-DL.DUAL.DDP5.1.H.264-VARYG.mkv'), 'ep-01')
+    await writeFile(path.join(source, 'Fool.Night.S01E02.Sapphire.Berry.1080p.NF.WEB-DL.DUAL.DDP5.1.H.264-VARYG.mkv'), 'ep-02')
+
+    const result = await scanLibrary(source)
+
+    expect(result.seriesName).toBe('Fool Night')
+    expect(result.destinationPath).toBe(path.join(temp, 'Fool Night [Jellyfin]'))
+    expect(result.rows.map((row) => row.outputRelativePath).sort()).toEqual([
+      'Season 01/Fool Night S01E01.mkv',
+      'Season 01/Fool Night S01E02.mkv'
+    ])
+  })
+
 
 
   it('detects numbered OVAs from folder structure and proposes Season 00', async () => {

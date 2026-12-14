@@ -1,7 +1,8 @@
 import { lstat, readdir, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { Confidence, PreviewRow, RowStatus, ScanResult, SubtitleFileInfo } from '../shared/types'
-import { revalidatePreview } from '../shared/previewMetadata'
+import { revalidatePreview, safeSeriesName } from '../shared/previewMetadata'
+import { seriesFolderLabel, seriesNameFromFolder } from '../shared/seriesName'
 
 export const VIDEO_EXTENSIONS = new Set(['.mkv', '.mp4', '.webm', '.avi', '.mov', '.m4v', '.ts', '.m2ts'])
 export const SUBTITLE_EXTENSIONS = new Set(['.ass', '.ssa', '.srt', '.vtt', '.sub'])
@@ -135,13 +136,6 @@ export async function assertSafeSourceAndDestinationPhysical(sourcePath: string,
   const physicalSource = await realpath(sourceAbsolute)
   const physicalDestination = await resolvePhysicalProspectivePath(destinationAbsolute)
   assertSafeSourceAndDestination(physicalSource, physicalDestination)
-}
-
-function cleanSeriesName(folderName: string): string {
-  return folderName
-    .replace(/\s*\(\d{4}\)\s*$/, '')
-    .replace(/\s*\[Jellyfin\]\s*$/i, '')
-    .trim() || folderName.trim()
 }
 
 function seasonCandidatesFromPath(filePath: string, sourcePath: string): number[] {
@@ -458,8 +452,10 @@ export async function scanLibrary(sourceInput: string, destinationInput = ''): P
   const sourceStat = await lstat(sourcePath).catch(() => null)
   if (!sourceStat?.isDirectory() || sourceStat.isSymbolicLink()) throw new Error('A pasta de origem não existe ou não pode ser acessada.')
 
-  const sourceFolderName = path.basename(sourcePath)
-  const destinationPath = path.resolve(destinationInput.trim() || path.join(path.dirname(sourcePath), `${sourceFolderName} [Jellyfin]`))
+  const folderSeries = seriesNameFromFolder(path.basename(sourcePath))
+  const seriesName = safeSeriesName(folderSeries.title)
+  const defaultFolder = `${safeSeriesName(seriesFolderLabel(folderSeries))} [Jellyfin]`
+  const destinationPath = path.resolve(destinationInput.trim() || path.join(path.dirname(sourcePath), defaultFolder))
   await assertSafeSourceAndDestinationPhysical(sourcePath, destinationPath)
 
   const warnings: string[] = []
@@ -484,7 +480,6 @@ export async function scanLibrary(sourceInput: string, destinationInput = ''): P
     modifiedAtMs: Math.trunc(subtitleStats[index].mtimeMs)
   }))
 
-  const seriesName = cleanSeriesName(sourceFolderName)
   const rows: PreviewRow[] = []
 
   for (const [fileIndex, filePath] of videoFiles.entries()) {
