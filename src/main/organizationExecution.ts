@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
 import { chmod, link, lstat, mkdir, open, readFile, readdir, rename, unlink } from 'node:fs/promises'
+import type { Stats } from 'node:fs'
 import path from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -9,9 +10,11 @@ import type {
   ExecutionHistoryEntry,
   ExecutionJournal,
   ExecutionJournalItem,
+  ExecutionMode,
   ExecutionProgress,
   ExecutionResult,
   OrganizationPlan,
+  PendingMove,
   PendingPublication,
   RollbackResult
 } from '../shared/types'
@@ -160,13 +163,28 @@ async function readJournal(userDataDir: string, runId: string): Promise<Executio
     safeResolve(parsed.sourcePath, file.sourceRelativePath)
     safeResolve(parsed.destinationPath, file.destinationRelativePath)
   }
+  if (parsed.mode !== undefined && parsed.mode !== 'copy' && parsed.mode !== 'move') throw new Error('Modo de execução inválido no diário.')
+  for (const file of parsed.files) {
+    if (file.method !== undefined && !['copy', 'link', 'rename'].includes(file.method)) throw new Error('Método de publicação inválido no diário.')
+    if (file.sourceRemovedAt !== undefined && typeof file.sourceRemovedAt !== 'string') throw new Error('Registro de remoção da origem inválido no diário.')
+  }
+  const pendingMove = parsed.pendingMove
+  if (pendingMove !== undefined && pendingMove !== null) {
+    if (parsed.mode !== 'move' || !parsed.items || !Number.isInteger(pendingMove.itemIndex) || pendingMove.itemIndex < 0 || pendingMove.itemIndex >= parsed.items.length ||
+        !/^[a-f0-9]{64}$/i.test(pendingMove.sha256) || !Number.isSafeInteger(pendingMove.sizeBytes) || pendingMove.sizeBytes < 0 ||
+        !Number.isFinite(pendingMove.device) || !Number.isFinite(pendingMove.inode) || !Number.isFinite(pendingMove.modifiedAtMs) ||
+        !['video', 'subtitle'].includes(pendingMove.kind)) throw new Error('Intenção de movimentação inválida no diário.')
+    safeResolve(parsed.sourcePath, pendingMove.sourceRelativePath)
+    safeResolve(parsed.destinationPath, pendingMove.destinationRelativePath)
+  }
   const pendingRollback = parsed.pendingRollback
   if (pendingRollback !== undefined && pendingRollback !== null) {
     if (typeof pendingRollback.destinationRelativePath !== 'string' ||
         !/^[a-f0-9]{64}$/i.test(pendingRollback.sha256) ||
         !Number.isSafeInteger(pendingRollback.sizeBytes) || pendingRollback.sizeBytes < 0 ||
         !Number.isFinite(pendingRollback.device) || !Number.isFinite(pendingRollback.inode) ||
-        !Number.isFinite(pendingRollback.modifiedAtMs)) {
+        !Number.isFinite(pendingRollback.modifiedAtMs) ||
+        (pendingRollback.restore !== undefined && typeof pendingRollback.restore !== 'boolean')) {
       throw new Error('Intenção de rollback inválida no diário.')
     }
     safeResolve(parsed.destinationPath, pendingRollback.destinationRelativePath)
@@ -188,6 +206,7 @@ function toResult(journal: ExecutionJournal): ExecutionResult {
   return {
     runId: journal.runId,
     planId: journal.planId,
+    mode: journal.mode ?? 'copy',
     status: journal.status === 'running' ? 'interrupted' : journal.status,
     copiedFiles: journal.files.length,
     copiedBytes: journal.files.reduce((sum, file) => sum + file.sizeBytes, 0),
@@ -293,6 +312,257 @@ export async function reconcilePendingPublication(journal: ExecutionJournal, use
   throw new Error(`Existe um destino após a interrupção, mas não é possível provar que foi publicado por esta execução: ${pending.destinationRelativePath}. Ele foi preservado; revise-o manualmente.`)
 }
 
+// ---------------------------------------------------------------------------
+// Move mode
+//
+// A move first records the SHA-256 of the original and a durable intent, then
+// gives the file its new name. On the same filesystem that is a hard link
+// followed by removing the old name (or a rename where hard links are not
+// allowed), so no data is rewritten and no extra space is used. Across
+// filesystems the normal verified copy runs and the original is removed only
+// after the copy is published and checked.
+// ---------------------------------------------------------------------------
+
+function isCrossDevice(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException | undefined)?.code === 'EXDEV'
+}
+
+/** True when `info` is a regular file with the given device and inode. */
+function sameInode(info: Stats | null, identity: { dev: number; ino: number } | null): boolean {
+  if (!info || !identity) return false
+  return info.isFile() && !info.isSymbolicLink() && info.dev === identity.dev && info.ino === identity.ino
+}
+
+const identityOf = (pending: PendingMove) => ({ dev: pending.device, ino: pending.inode })
+
+/** Hashes a file while reporting progress; throws JAS_EXECUTION_CANCELLED when asked to stop. */
+async function hashWithProgress(filePath: string, isCancelled: () => boolean, onBytes: (bytes: number) => void): Promise<string> {
+  const hash = createHash('sha256')
+  let bytes = 0
+  let lastEmit = 0
+  for await (const chunk of createReadStream(filePath)) {
+    if (isCancelled()) throw new Error('JAS_EXECUTION_CANCELLED')
+    hash.update(chunk as Buffer)
+    bytes += (chunk as Buffer).length
+    const now = Date.now()
+    if (now - lastEmit >= 120) {
+      lastEmit = now
+      onBytes(bytes)
+    }
+  }
+  onBytes(bytes)
+  return hash.digest('hex')
+}
+
+/** Jellyfin usually runs as another account: make a moved file readable when we own it. */
+async function makeReadable(target: string, info: Stats): Promise<void> {
+  if (process.platform === 'win32' || (info.mode & 0o004) !== 0) return
+  await chmod(target, (info.mode & 0o777) | 0o044).catch(() => undefined)
+}
+
+/**
+ * Moves one item on the same filesystem. Returns null when source and
+ * destination are on different filesystems, so the caller copies instead.
+ */
+async function moveItemOnSameDisk(
+  journal: ExecutionJournal,
+  userDataDir: string,
+  index: number,
+  source: string,
+  target: string,
+  isCancelled: () => boolean,
+  onBytes: (bytes: number) => void
+): Promise<ExecutionFileRecord | null> {
+  const item = journal.items![index]
+  const before = await lstat(source)
+  const digest = await hashWithProgress(source, isCancelled, onBytes)
+  const after = await lstat(source)
+  if (!sameInode(after, before) || after.size !== item.sizeBytes || Math.trunc(after.mtimeMs) !== item.modifiedAtMs) {
+    throw new Error(`A origem mudou durante a verificação: ${item.sourceRelativePath}`)
+  }
+  if (await lstatMissing(target)) throw new Error(`O destino já existe; não será sobrescrito: ${item.destinationRelativePath}`)
+
+  const pending: PendingMove = {
+    itemIndex: index,
+    sourceRelativePath: item.sourceRelativePath,
+    destinationRelativePath: item.destinationRelativePath,
+    sha256: digest,
+    sizeBytes: item.sizeBytes,
+    device: after.dev,
+    inode: after.ino,
+    modifiedAtMs: item.modifiedAtMs,
+    kind: item.kind
+  }
+  journal.pendingMove = pending
+  await saveJournal(userDataDir, journal)
+
+  let method: 'link' | 'rename' = 'link'
+  try {
+    // link() never replaces an existing name, so a file that appeared at the
+    // destination in the meantime is preserved.
+    await link(source, target)
+  } catch (linkError) {
+    if (isCrossDevice(linkError)) {
+      journal.pendingMove = null
+      await saveJournal(userDataDir, journal)
+      return null
+    }
+    if (!isHardLinkUnsupported(linkError)) {
+      journal.pendingMove = null
+      await saveJournal(userDataDir, journal)
+      throw linkError
+    }
+    // Hard links can be refused for files owned by another account
+    // (protected_hardlinks). A rename moves the name without touching data.
+    if (await lstatMissing(target)) {
+      journal.pendingMove = null
+      await saveJournal(userDataDir, journal)
+      throw new Error(`O destino já existe; não será sobrescrito: ${item.destinationRelativePath}`)
+    }
+    try {
+      await rename(source, target)
+      method = 'rename'
+    } catch (renameError) {
+      journal.pendingMove = null
+      await saveJournal(userDataDir, journal)
+      if (isCrossDevice(renameError)) return null
+      throw renameError
+    }
+  }
+
+  const targetInfo = await lstat(target)
+  if (!sameInode(targetInfo, identityOf(pending)) || targetInfo.size !== item.sizeBytes) {
+    throw new Error(`O destino não corresponde ao arquivo movido: ${item.destinationRelativePath}`)
+  }
+  const record: ExecutionFileRecord = {
+    sourceRelativePath: item.sourceRelativePath,
+    destinationRelativePath: item.destinationRelativePath,
+    sizeBytes: targetInfo.size,
+    sha256: digest,
+    destinationModifiedAtMs: Math.trunc(targetInfo.mtimeMs),
+    kind: item.kind,
+    method,
+    ...(method === 'rename' ? { sourceRemovedAt: new Date().toISOString() } : {})
+  }
+  journal.files.push(record)
+  journal.pendingMove = null
+  await saveJournal(userDataDir, journal)
+  await makeReadable(target, targetInfo)
+  if (method === 'link') await removeMovedSource(journal, userDataDir, record)
+  return record
+}
+
+/**
+ * Removes the original of a moved file. Only a file proven to be the same data
+ * as the published destination is removed: the same inode for a hard link, or
+ * the same size and SHA-256 for a copy.
+ */
+async function removeMovedSource(journal: ExecutionJournal, userDataDir: string, file: ExecutionFileRecord): Promise<void> {
+  if (file.sourceRemovedAt || file.rolledBackAt) return
+  const source = await assertNoSymlinkParents(journal.sourcePath, file.sourceRelativePath, true)
+  const sourceInfo = await lstatMissing(source)
+  if (sourceInfo) {
+    const target = await assertNoSymlinkParents(journal.destinationPath, file.destinationRelativePath, true)
+    const targetInfo = await lstatMissing(target)
+    const provenSame = file.method === 'link'
+      ? sameInode(sourceInfo, targetInfo)
+      : sourceInfo.isFile() && !sourceInfo.isSymbolicLink() && sourceInfo.size === file.sizeBytes && await sha256(source) === file.sha256
+    if (!provenSame || !targetInfo) {
+      throw new Error(`A origem não foi removida porque não corresponde ao destino verificado: ${file.sourceRelativePath}`)
+    }
+    await unlink(source)
+  }
+  file.sourceRemovedAt = new Date().toISOString()
+  await saveJournal(userDataDir, journal)
+}
+
+/** Finishes a same-disk move interrupted between the intent and the journal record. */
+async function reconcilePendingMove(journal: ExecutionJournal, userDataDir: string): Promise<void> {
+  const pending = journal.pendingMove
+  if (!pending) return
+  const source = await assertNoSymlinkParents(journal.sourcePath, pending.sourceRelativePath, true)
+  const target = await assertNoSymlinkParents(journal.destinationPath, pending.destinationRelativePath, true)
+  const sourceInfo = await lstatMissing(source)
+  const targetInfo = await lstatMissing(target)
+
+  if (!targetInfo) {
+    // Nothing reached the destination: the move never happened.
+    journal.pendingMove = null
+    await saveJournal(userDataDir, journal)
+    return
+  }
+  if (!sameInode(targetInfo, identityOf(pending)) || targetInfo.size !== pending.sizeBytes) {
+    throw new Error(`Existe um destino após a interrupção, mas não é o arquivo que estava sendo movido: ${pending.destinationRelativePath}. Ele foi preservado; revise-o manualmente.`)
+  }
+  if (!journal.files.some((file) => file.destinationRelativePath === pending.destinationRelativePath)) {
+    const linked = sameInode(sourceInfo, identityOf(pending))
+    journal.files.push({
+      sourceRelativePath: pending.sourceRelativePath,
+      destinationRelativePath: pending.destinationRelativePath,
+      sizeBytes: pending.sizeBytes,
+      sha256: pending.sha256,
+      destinationModifiedAtMs: Math.trunc(targetInfo.mtimeMs),
+      kind: pending.kind,
+      method: linked ? 'link' : 'rename',
+      ...(linked ? {} : { sourceRemovedAt: new Date().toISOString() })
+    })
+  }
+  journal.pendingMove = null
+  await saveJournal(userDataDir, journal)
+}
+
+/** Removes originals that a move published but did not get to remove before stopping. */
+async function finishPendingSourceRemovals(journal: ExecutionJournal, userDataDir: string): Promise<void> {
+  if (journal.mode !== 'move') return
+  for (const file of journal.files) await removeMovedSource(journal, userDataDir, file)
+}
+
+/**
+ * Puts a moved file back at its original path. Uses a hard link or rename on
+ * the same filesystem, and a verified copy otherwise. The destination is only
+ * removed once the original path holds the same data.
+ */
+async function restoreMovedFile(journal: ExecutionJournal, file: ExecutionFileRecord, target: string): Promise<void> {
+  const source = safeResolve(journal.sourcePath, file.sourceRelativePath)
+  await ensureDirectoryChain(path.dirname(source))
+  await assertNoSymlinkParents(journal.sourcePath, file.sourceRelativePath, true)
+  if (await lstatMissing(source)) throw new Error(`Já existe um arquivo no caminho original; nada foi alterado: ${file.sourceRelativePath}`)
+  try {
+    await link(target, source)
+    await unlink(target)
+    return
+  } catch (linkError) {
+    if (!isCrossDevice(linkError) && !isHardLinkUnsupported(linkError)) throw linkError
+  }
+  if (await lstatMissing(source)) throw new Error(`Já existe um arquivo no caminho original; nada foi alterado: ${file.sourceRelativePath}`)
+  try {
+    await rename(target, source)
+    return
+  } catch (renameError) {
+    if (!isCrossDevice(renameError)) throw renameError
+  }
+  // Different filesystems: copy back, verify, then publish without replacing.
+  const temp = path.join(path.dirname(source), `.${path.basename(source)}.${journal.runId}.restore.${randomUUID()}.partial`)
+  const handle = await open(temp, 'wx', 0o600)
+  try {
+    await pipeline(createReadStream(target), createWriteStream(temp, { fd: handle.fd, autoClose: false }))
+    await handle.sync()
+  } finally {
+    await handle.close().catch(() => undefined)
+  }
+  if (await sha256(temp) !== file.sha256) {
+    await unlink(temp).catch(() => undefined)
+    throw new Error(`A cópia de volta não passou na verificação SHA-256: ${file.sourceRelativePath}`)
+  }
+  if (process.platform !== 'win32') await chmod(temp, 0o644)
+  try {
+    await link(temp, source)
+  } finally {
+    await unlink(temp).catch(() => undefined)
+  }
+  await unlink(target)
+}
+
 async function cleanTempsForRecordedFiles(journal: ExecutionJournal): Promise<void> {
   if (!journal.items) return
   for (const file of journal.files) {
@@ -335,6 +605,8 @@ async function validateRemainingItems(journal: ExecutionJournal): Promise<void> 
   const completed = new Set(journal.files.map((file) => file.destinationRelativePath))
   await ensureDirectoryChain(journal.destinationPath)
   for (const [index, item] of journal.items.entries()) {
+    // A moved item no longer has a source; its destination was verified above.
+    if (journal.mode === 'move' && completed.has(item.destinationRelativePath)) continue
     // Revalidate every source, including already-copied items, to avoid mixing
     // files from different source states during a resumed run.
     const source = await assertNoSymlinkParents(journal.sourcePath, item.sourceRelativePath, true)
@@ -387,6 +659,32 @@ async function runJournal(
       const targetParent = path.dirname(target)
       await ensureDirectoryChain(targetParent)
       if (await lstatMissing(target)) throw new Error(`O destino já existe; não será sobrescrito: ${item.destinationRelativePath}`)
+
+      if (journal.mode === 'move') {
+        progress('copying', item.sourceRelativePath, `Verificando e movendo ${item.sourceRelativePath}`)
+        let moved: ExecutionFileRecord | null
+        try {
+          moved = await moveItemOnSameDisk(journal, userDataDir, index, source, target, isCancelled, (bytes) => emit({
+            runId: journal.runId, planId: journal.planId, stage: 'copying', completedFiles, totalFiles,
+            bytesCopied: bytesCopied + bytes, totalBytes, currentFile: item.sourceRelativePath,
+            message: `Verificando e movendo ${item.sourceRelativePath}`
+          }))
+        } catch (error) {
+          if (error instanceof Error && error.message === 'JAS_EXECUTION_CANCELLED') {
+            journal.status = 'cancelled'
+            break
+          }
+          throw error
+        }
+        if (moved) {
+          completedDestinations.add(item.destinationRelativePath)
+          bytesCopied += item.sizeBytes
+          completedFiles += 1
+          continue
+        }
+        // Different filesystems: fall through to the verified copy, then remove the original.
+      }
+
       const tempRelative = partialRelativePath(item, journal.runId, index)
       const temp = safeResolve(journal.destinationPath, tempRelative)
       const hash = createHash('sha256')
@@ -475,7 +773,8 @@ async function runJournal(
           sha256: sourceHash,
           destinationModifiedAtMs: Math.trunc(targetStat.mtimeMs),
           kind: item.kind,
-          stagingRelativePath: tempRelative
+          stagingRelativePath: tempRelative,
+          ...(journal.mode === 'move' ? { method: 'copy' as const } : {})
         }
         journal.files.push(fileRecord)
         journal.pendingPublication = null
@@ -484,6 +783,7 @@ async function runJournal(
         completedFiles += 1
         await saveJournal(userDataDir, journal)
         await unlink(temp).catch(() => undefined)
+        if (journal.mode === 'move') await removeMovedSource(journal, userDataDir, fileRecord)
       } catch (error) {
         // If publication intent was durably saved, leave its staged file in
         // place. Resume can reconcile a proven hard link or stop safely.
@@ -503,7 +803,8 @@ async function runJournal(
   journal.finishedAt = new Date().toISOString()
   await saveJournal(userDataDir, journal)
   const stage: ExecutionProgress['stage'] = journal.status === 'completed' ? 'completed' : journal.status === 'cancelled' ? 'cancelled' : 'failed'
-  progress(stage, null, journal.status === 'completed' ? 'Cópia concluída e verificada.' : journal.status === 'cancelled' ? 'Execução cancelada. Os arquivos concluídos foram preservados.' : 'A execução parou por um erro; confira o histórico antes de tentar novamente.')
+  const doneMessage = journal.mode === 'move' ? 'Arquivos movidos e verificados.' : 'Cópia concluída e verificada.'
+  progress(stage, null, journal.status === 'completed' ? doneMessage : journal.status === 'cancelled' ? 'Execução cancelada. Os arquivos concluídos foram preservados.' : 'A execução parou por um erro; confira o histórico antes de tentar novamente.')
   return toResult(journal)
 }
 
@@ -511,8 +812,10 @@ export async function executeOrganizationPlan(
   plan: OrganizationPlan,
   userDataDir: string,
   emit: (progress: ExecutionProgress) => void,
-  isCancelled: () => boolean
+  isCancelled: () => boolean,
+  mode: ExecutionMode = 'copy'
 ): Promise<ExecutionResult> {
+  if (mode !== 'copy' && mode !== 'move') throw new Error('Modo de execução inválido.')
   if (!plan || !plan.approvedAt) throw new Error('Aprove o plano antes de executar a organização.')
   if (!plan.items.length || plan.summary.ready !== plan.items.length || plan.summary.review || plan.summary.conflict || plan.summary.pending) {
     throw new Error('O plano contém itens que não estão prontos. Resolva-os antes de executar.')
@@ -530,6 +833,7 @@ export async function executeOrganizationPlan(
     createdAt: new Date().toISOString(),
     finishedAt: null,
     status: 'running',
+    mode,
     sourcePath: path.resolve(plan.sourcePath),
     destinationPath: path.resolve(plan.destinationPath),
     items: makeJournalItems(plan),
@@ -554,8 +858,10 @@ export async function resumeOrganizationExecution(
   await assertSafeSourceAndDestinationPhysical(journal.sourcePath, journal.destinationPath)
   await reconcilePendingRollback(journal, userDataDir)
   await reconcilePendingPublication(journal, userDataDir)
+  await reconcilePendingMove(journal, userDataDir)
   await cleanTempsForRecordedFiles(journal)
   await verifyRecordedFiles(journal)
+  await finishPendingSourceRemovals(journal, userDataDir)
 
   const itemDestinations = new Set(journal.items.map((item) => item.destinationRelativePath))
   const recordedDestinations = new Set<string>()
@@ -636,6 +942,7 @@ export async function listOrganizationExecutionHistory(userDataDir: string): Pro
       entries.push({
         runId: journal.runId,
         planId: journal.planId,
+        mode: journal.mode ?? 'copy',
         createdAt: journal.createdAt,
         finishedAt: journal.finishedAt,
         status: journal.status === 'rolled-back' && journal.pendingPublication ? 'partially-rolled-back' : journal.status,
@@ -672,6 +979,34 @@ async function reconcilePendingRollback(journal: ExecutionJournal, userDataDir: 
 
   const target = await assertNoSymlinkParents(journal.destinationPath, pending.destinationRelativePath, true)
   const info = await lstatMissing(target)
+
+  if (journal.mode === 'move') {
+    // Never delete the destination of a move unless the original path holds the same data.
+    const source = safeResolve(journal.sourcePath, file.sourceRelativePath)
+    const sourceInfo = await lstatMissing(source)
+    const identity = { dev: pending.device, ino: pending.inode }
+    const sourceHoldsData = Boolean(sourceInfo) && (sameInode(sourceInfo, identity) ||
+      (sourceInfo!.isFile() && !sourceInfo!.isSymbolicLink() && sourceInfo!.size === pending.sizeBytes && await sha256(source) === pending.sha256))
+    if (sourceHoldsData) {
+      if (info && (sameInode(info, identity) || (info.isFile() && !info.isSymbolicLink() && info.size === pending.sizeBytes && await sha256(target) === pending.sha256))) {
+        await unlink(target)
+      }
+      file.rolledBackAt = new Date().toISOString()
+      journal.pendingRollback = null
+      await saveJournal(userDataDir, journal)
+      return true
+    }
+    journal.pendingRollback = null
+    if (!sourceInfo && info) {
+      // The restore had not started; the loop below will try again.
+      await saveJournal(userDataDir, journal)
+      return false
+    }
+    journal.errors.push(`Reversão interrompida: ${pending.destinationRelativePath} foi preservado para revisão manual.`)
+    await saveJournal(userDataDir, journal)
+    return false
+  }
+
   if (!info) {
     // The prior rollback may have completed unlink immediately before a crash.
     file.rolledBackAt ??= new Date().toISOString()
@@ -746,13 +1081,28 @@ export async function rollbackOrganizationExecution(userDataDir: string, runId: 
         continue
       }
 
+      // A moved file whose original is gone is put back instead of deleted.
+      let restore = false
+      if (journal.mode === 'move') {
+        const source = safeResolve(journal.sourcePath, file.sourceRelativePath)
+        const sourceInfo = await lstatMissing(source)
+        if (!sourceInfo) {
+          restore = true
+        } else if (!sameInode(sourceInfo, info) && !(sourceInfo.isFile() && !sourceInfo.isSymbolicLink() && sourceInfo.size === file.sizeBytes && await sha256(source) === file.sha256)) {
+          skippedFiles += 1
+          errors.push(`Preservado porque o caminho original está ocupado por outro arquivo: ${file.sourceRelativePath}`)
+          continue
+        }
+      }
+
       journal.pendingRollback = {
         destinationRelativePath: file.destinationRelativePath,
         sha256: file.sha256,
         sizeBytes: file.sizeBytes,
         device: info.dev,
         inode: info.ino,
-        modifiedAtMs: Math.trunc(info.mtimeMs)
+        modifiedAtMs: Math.trunc(info.mtimeMs),
+        ...(restore ? { restore: true } : {})
       }
       await saveJournal(userDataDir, journal)
 
@@ -770,7 +1120,8 @@ export async function rollbackOrganizationExecution(userDataDir: string, runId: 
         continue
       }
 
-      await unlink(target)
+      if (restore) await restoreMovedFile(journal, file, target)
+      else await unlink(target)
       removedFiles += 1
       file.rolledBackAt = new Date().toISOString()
       journal.pendingRollback = null

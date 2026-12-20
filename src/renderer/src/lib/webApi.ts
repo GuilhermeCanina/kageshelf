@@ -72,7 +72,7 @@ export function createWebApi(): KageShelfApi {
     buildOrganizationPlan: (result, aniListId) => call('buildOrganizationPlan', result, aniListId ?? null),
     validateOrganizationPlan: (plan) => call('validateOrganizationPlan', plan),
     approveOrganizationPlan: (planId, signature) => call('approveOrganizationPlan', planId, signature),
-    executeOrganizationPlan: (planId) => call('executeOrganizationPlan', planId),
+    executeOrganizationPlan: (planId, mode) => call('executeOrganizationPlan', planId, mode ?? 'copy'),
     cancelOrganizationExecution: (planId) => call('cancelOrganizationExecution', planId),
     onExecutionProgress: subscribeProgress,
     rollbackOrganizationExecution: (runId) => call('rollbackOrganizationExecution', runId),

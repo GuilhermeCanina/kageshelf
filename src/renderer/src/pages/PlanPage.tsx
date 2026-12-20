@@ -1,5 +1,5 @@
 import { AlertTriangle, ArrowRight, CheckCircle2, ClipboardList, Clock, FolderSearch, XCircle } from 'lucide-react'
-import type { ExecutionProgress, ExecutionResult, OrganizationPlan, PlanItemStatus, RollbackResult } from '../../../shared/types'
+import type { ExecutionMode, ExecutionProgress, ExecutionResult, OrganizationPlan, PlanItemStatus, RollbackResult } from '../../../shared/types'
 import { Alert, ProgressBar } from '../components/ui'
 import { EmptyPane, InfoBar, PageHeader } from '../components/Shell'
 import { formatBytes, formatDateTime, planStatusLabels } from '../lib/format'
@@ -19,6 +19,8 @@ interface PlanPageProps {
   executionBusy: boolean
   executionProgress: ExecutionProgress | null
   executionResult: ExecutionResult | null
+  executionMode: ExecutionMode
+  onExecutionModeChange: (mode: ExecutionMode) => void
   executionError: string
   rollbackBusy: boolean
   rollbackResult: RollbackResult | null
@@ -36,11 +38,12 @@ interface PlanPageProps {
   onDismissExecutionError: () => void
 }
 
-function executionTitle(busy: boolean, result: ExecutionResult | null): string {
-  if (busy) return 'Cópia em andamento'
+function executionTitle(busy: boolean, result: ExecutionResult | null, mode: ExecutionMode): string {
+  const moving = (result?.mode ?? mode) === 'move'
+  if (busy) return moving ? 'Movendo arquivos' : 'Cópia em andamento'
   switch (result?.status) {
-    case 'completed': return 'Cópia concluída e verificada'
-    case 'cancelled': return 'Cópia cancelada'
+    case 'completed': return moving ? 'Arquivos movidos e verificados' : 'Cópia concluída e verificada'
+    case 'cancelled': return moving ? 'Movimentação cancelada' : 'Cópia cancelada'
     case 'rolled-back': return 'Execução revertida'
     case 'partially-rolled-back': return 'Reversão parcial — arquivos preservados'
     default: return 'Execução encerrada com atenção'
@@ -72,8 +75,14 @@ export function PlanPage(props: PlanPageProps) {
         {plan && <button className="button button-ghost" onClick={props.onGenerate} disabled={planBusy || executionBusy}>{planBusy ? 'Gerando…' : 'Gerar de novo'}</button>}
         {plan && <button className="button button-ghost" onClick={props.onRevalidate} disabled={planBusy || executionBusy || !props.previewIsCurrent} title="Confere se os arquivos de origem e destino mudaram desde a geração">Revalidar</button>}
         {plan && !approvedAndFresh && !executionResult && !executionBusy && <button className="button button-primary" onClick={props.onApprove} disabled={!props.canApprove || planBusy}>Aprovar plano</button>}
-        {executionBusy && <button className="button button-danger" onClick={props.onCancel}>{props.resumingRunId ? 'Cancelar retomada' : 'Cancelar cópia'}</button>}
-        {approvedAndFresh && !executionBusy && !executionResult && <button className="button button-primary" onClick={props.onExecute} disabled={!canExecute}>Copiar arquivos <ArrowRight size={15} aria-hidden="true" /></button>}
+        {executionBusy && <button className="button button-danger" onClick={props.onCancel}>{props.resumingRunId ? 'Cancelar retomada' : 'Cancelar'}</button>}
+        {approvedAndFresh && !executionBusy && !executionResult && (
+          <div className="segmented" role="group" aria-label="Como organizar">
+            <button className={props.executionMode === 'move' ? 'segmented-active' : ''} aria-pressed={props.executionMode === 'move'} onClick={() => props.onExecutionModeChange('move')} title="Tira os arquivos da origem. No mesmo disco, não ocupa espaço extra.">Mover</button>
+            <button className={props.executionMode === 'copy' ? 'segmented-active' : ''} aria-pressed={props.executionMode === 'copy'} onClick={() => props.onExecutionModeChange('copy')} title="Mantém os arquivos originais na origem.">Copiar</button>
+          </div>
+        )}
+        {approvedAndFresh && !executionBusy && !executionResult && <button className="button button-primary" onClick={props.onExecute} disabled={!canExecute}>{props.executionMode === 'move' ? 'Mover arquivos' : 'Copiar arquivos'} <ArrowRight size={15} aria-hidden="true" /></button>}
       </PageHeader>
 
       {props.planError && <Alert tone="error" title="Plano não aprovado" onClose={props.onDismissPlanError}>{props.planError}</Alert>}
@@ -86,16 +95,23 @@ export function PlanPage(props: PlanPageProps) {
       {plan && props.blockers.length > 0 && props.previewIsCurrent && !executionBusy && !executionResult && (
         <InfoBar tone="warn" action={(plan.summary.review > 0 || plan.summary.conflict > 0) ? <button className="button button-small" onClick={props.onGoPreview}>Resolver</button> : undefined}>{props.blockers.join(' ')}</InfoBar>
       )}
-      {approvedAndFresh && !executionBusy && !executionResult && <InfoBar tone="ok">Aprovado em {formatDateTime(plan!.approvedAt!)}. Clique em “Copiar arquivos” para executar; a origem é preservada.</InfoBar>}
+      {approvedAndFresh && !executionBusy && !executionResult && (
+        <InfoBar tone="ok">
+          Aprovado em {formatDateTime(plan!.approvedAt!)}.{' '}
+          {props.executionMode === 'move'
+            ? 'Mover tira os arquivos da origem depois de conferi-los por SHA-256; no mesmo disco, não ocupa espaço extra.'
+            : 'Copiar mantém os arquivos originais na origem e confere cada cópia por SHA-256.'}
+        </InfoBar>
+      )}
       {(executionBusy || executionResult) && (
         <InfoBar tone={executionResult && executionResult.status !== 'completed' ? 'warn' : executionBusy ? 'info' : 'ok'} action={executionResult?.rollbackAvailable ? <button className="button button-small" onClick={props.onRollback} disabled={props.rollbackBusy}>{props.rollbackBusy ? 'Revertendo…' : 'Reverter'}</button> : undefined}>
-          <b>{executionTitle(executionBusy, executionResult)}</b>
+          <b>{executionTitle(executionBusy, executionResult, props.executionMode)}</b>
           {executionResult && <> — {executionResult.copiedFiles} arquivo(s), {formatBytes(executionResult.copiedBytes)}</>}
           {props.rollbackResult && <> · Reversão: {props.rollbackResult.removedFiles} removido(s), {props.rollbackResult.skippedFiles} preservado(s)</>}
           {executionBusy && executionProgress && <> — {executionProgress.message}</>}
           {executionBusy && executionProgress && (
             <div className="banner-progress">
-              <ProgressBar done={executionProgress.bytesCopied} total={executionProgress.totalBytes} label="Progresso da cópia" />
+              <ProgressBar done={executionProgress.bytesCopied} total={executionProgress.totalBytes} label="Progresso" />
               <span>{executionProgress.completedFiles}/{executionProgress.totalFiles} · {formatBytes(executionProgress.bytesCopied)} de {formatBytes(executionProgress.totalBytes)}</span>
             </div>
           )}

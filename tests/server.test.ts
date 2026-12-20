@@ -81,3 +81,19 @@ describe('createAuth', () => {
     expect(readCookie(undefined, 'kageshelf_session')).toBeUndefined()
   })
 })
+
+describe('library folder on the server', () => {
+  it('puts each series in its own folder inside the Jellyfin library', async () => {
+    const { createKageShelfService } = await import('../src/main/kageShelfService')
+    const root = await tempDir()
+    const library = path.join(root, 'Media', 'TV Shows')
+    const source = path.join(root, 'Downloads', 'Fool.Night.S01.1080p.NF.WEB-DL-VARYG')
+    await mkdir(library, { recursive: true })
+    await mkdir(source, { recursive: true })
+    const service = createKageShelfService({ userDataPath: path.join(root, 'config'), onProgress: () => undefined, libraryPath: library })
+
+    expect(service.defaultDestination(source)).toBe(path.join(library, 'Fool Night'))
+    expect(service.destinationForAnime(source, 'Fool Night', 2026)).toBe(path.join(library, 'Fool Night (2026)'))
+    await expect(service.scan(source, library)).rejects.toThrow('não a raiz da biblioteca')
+  })
+})

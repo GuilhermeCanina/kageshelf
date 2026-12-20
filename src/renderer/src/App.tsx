@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, FolderOpen, FolderSearch, RefreshCw } from 'lucide-react'
 import type { CSSProperties } from 'react'
-import type { EpisodeCorrection, ExecutionHistoryEntry, ExecutionProgress, ExecutionResult, RollbackResult, ScanResult, PreviewRow, OrganizationPlan } from '../../shared/types'
+import type { EpisodeCorrection, ExecutionHistoryEntry, ExecutionMode, ExecutionProgress, ExecutionResult, RollbackResult, ScanResult, PreviewRow, OrganizationPlan } from '../../shared/types'
 import type { AniListAnime } from '../../shared/anilistTypes'
 import { aniListYear, applyAniListMetadataToPreview, applyEpisodeCorrectionsToPreview, countPreviewRows, preferredAniListTitle, revalidatePreview } from '../../shared/previewMetadata'
 import { planBlockerMessages, planCanBeApproved, previewSignature } from '../../shared/organizationPlan'
@@ -46,6 +46,8 @@ export default function App() {
   const [executionBusy, setExecutionBusy] = useState(false)
   const [executionProgress, setExecutionProgress] = useState<ExecutionProgress | null>(null)
   const [executionResult, setExecutionResult] = useState<ExecutionResult | null>(null)
+  // On a server the downloads and the library share a disk, so moving avoids duplicate files.
+  const [executionMode, setExecutionMode] = useState<ExecutionMode>(() => document.documentElement.dataset.mode === 'web' ? 'move' : 'copy')
   const [executionError, setExecutionError] = useState('')
   const [rollbackBusy, setRollbackBusy] = useState(false)
   const [rollbackResult, setRollbackResult] = useState<RollbackResult | null>(null)
@@ -322,15 +324,20 @@ export default function App() {
     if (!organizationPlan || !organizationPlan.approvedAt || executionBusy || planBusy) return
     const currentSignature = result ? previewSignature(result) : null
     if (currentSignature !== organizationPlan.previewSignature) {
-      setPlanError('A prévia mudou desde a geração deste plano. Gere um novo plano antes de executar a cópia.')
+      setPlanError('A prévia mudou desde a geração deste plano. Gere um novo plano antes de executar.')
       return
     }
     if (!organizationPlan.validation?.fresh) {
-      setPlanError('Revalide o plano antes de executar a cópia.')
+      setPlanError('Revalide o plano antes de executar.')
       return
     }
     const plan = organizationPlan
-    const confirmed = await confirm({
+    const mode = executionMode
+    const confirmed = await confirm(mode === 'move' ? {
+      title: 'Mover os arquivos?',
+      body: <><p>Serão movidos <b>{plan.items.length} arquivo(s)</b> ({formatBytes(plan.summary.totalBytes)}) para:</p><code className="modal-path">{plan.destinationPath}</code><p>Cada arquivo é conferido por SHA-256 e sai da pasta de origem. No mesmo disco, nada é duplicado. “Reverter” devolve os arquivos para a origem com o nome original.</p></>,
+      confirmLabel: 'Mover arquivos'
+    } : {
       title: 'Executar cópia verificada?',
       body: <><p>Serão copiados <b>{plan.items.length} arquivo(s)</b> ({formatBytes(plan.summary.totalBytes)}) para:</p><code className="modal-path">{plan.destinationPath}</code><p>A origem será preservada e cada cópia é conferida por SHA-256.</p></>,
       confirmLabel: 'Copiar arquivos'
@@ -342,10 +349,10 @@ export default function App() {
     setRollbackResult(null)
     setExecutionProgress({ runId: '', planId: plan.id, stage: 'preparing', completedFiles: 0, totalFiles: plan.items.length, bytesCopied: 0, totalBytes: plan.summary.totalBytes, currentFile: null, message: 'Validando plano antes de iniciar.' })
     try {
-      const outcome = await window.kageShelf.executeOrganizationPlan(plan.id)
+      const outcome = await window.kageShelf.executeOrganizationPlan(plan.id, mode)
       setExecutionResult(outcome)
       setOrganizationPlan((current) => current && current.id === outcome.planId ? { ...current, approvedAt: null, validation: { checkedAt: new Date().toISOString(), fresh: false, issues: ['A execução alterou o destino; gere e valide um novo plano antes de outra operação.'] } } : current)
-      if (outcome.status === 'cancelled') setPlanNotice(`Execução cancelada após copiar ${outcome.copiedFiles} arquivo(s). Os arquivos concluídos foram preservados.`)
+      if (outcome.status === 'cancelled') setPlanNotice(`Execução cancelada após ${outcome.mode === 'move' ? 'mover' : 'copiar'} ${outcome.copiedFiles} arquivo(s). Os arquivos concluídos foram preservados.`)
       else if (outcome.status !== 'completed') setExecutionError(outcome.errors.join(' ') || 'A execução terminou com falha. Confira o registro antes de tentar novamente.')
     } catch (cause) {
       setExecutionError(errorMessage(cause))
@@ -362,14 +369,16 @@ export default function App() {
     }
     if (!organizationPlan) return
     await window.kageShelf.cancelOrganizationExecution(organizationPlan.id)
-    setPlanNotice('Cancelamento solicitado. A cópia atual será interrompida de forma controlada.')
+    setPlanNotice('Cancelamento solicitado. O arquivo atual será interrompido de forma controlada.')
   }
 
   async function rollbackLastExecution(): Promise<void> {
     if (!executionResult?.rollbackAvailable || rollbackBusy) return
     const confirmed = await confirm({
       title: 'Reverter esta execução?',
-      body: <p>Só serão removidos arquivos criados por ela que ainda correspondam ao conteúdo verificado. Arquivos alterados depois da cópia são preservados.</p>,
+      body: executionResult.mode === 'move'
+        ? <p>Os arquivos movidos voltam para a pasta de origem com o nome original. Arquivos alterados depois da execução, ou cujo caminho original esteja ocupado, são preservados.</p>
+        : <p>Só serão removidos arquivos criados por ela que ainda correspondam ao conteúdo verificado. Arquivos alterados depois da cópia são preservados.</p>,
       confirmLabel: 'Reverter',
       danger: true
     })
@@ -723,6 +732,8 @@ export default function App() {
             executionBusy={executionBusy}
             executionProgress={executionProgress}
             executionResult={executionResult}
+            executionMode={executionMode}
+            onExecutionModeChange={setExecutionMode}
             executionError={executionError}
             rollbackBusy={rollbackBusy}
             rollbackResult={rollbackResult}

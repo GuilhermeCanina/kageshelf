@@ -65,7 +65,7 @@ export function HistoryPage(props: HistoryPageProps) {
                       </div>
                     </td>
                     <td className="num">{formatBytes(entry.copiedBytes)}</td>
-                    <td><span className={`state state-${stateTone(executionStatusTone(entry.status))}`}>{executionStatusLabels[entry.status]}</span>{entry.attempts > 1 && <span className="dim"> · {entry.attempts} tentativas</span>}</td>
+                    <td><span className={`state state-${stateTone(executionStatusTone(entry.status))}`}>{executionStatusLabels[entry.status]}</span><span className="dim"> · {entry.mode === 'move' ? 'movido' : 'copiado'}</span>{entry.attempts > 1 && <span className="dim"> · {entry.attempts} tentativas</span>}</td>
                     <td className="row-actions">
                       {entry.resumable && <button className="button button-small" onClick={() => props.onResume(entry)} disabled={actionsDisabled}>Retomar</button>}
                       {entry.rollbackAvailable && <button className="button button-small" onClick={() => props.onRollback(entry)} disabled={actionsDisabled}>Reverter</button>}

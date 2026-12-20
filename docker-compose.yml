@@ -11,13 +11,17 @@ services:
     environment:
       # Troque antes de subir. Sem ela, uma senha temporária aparece no log a cada início.
       KAGESHELF_PASSWORD: troque-esta-senha
-      # Use o mesmo usuário do Jellyfin, para os arquivos organizados terem o mesmo dono.
+      # Dono dos arquivos organizados. Use o dono das pastas de download para o app conseguir movê-los.
       PUID: "1000"
       PGID: "1000"
       TZ: America/Sao_Paulo
+      # O app só enxerga estas pastas (separadas por vírgula)...
+      KAGESHELF_ROOTS: /media/zima/Downloads,/media/zima/Media
+      # ...e cria cada série dentro da biblioteca do Jellyfin: "TV Shows/Nome da Série (ano)".
+      KAGESHELF_LIBRARY: "/media/zima/Media/TV Shows"
     volumes:
-      # Associações, correções e histórico de cópias.
+      # Associações, correções e histórico.
       - /DATA/AppData/kageshelf:/config
-      # O app só enxerga o que estiver montado dentro de /media.
-      - /DATA/Downloads:/media/downloads
-      - /DATA/Media:/media/biblioteca
+      # Um único volume para Downloads e Media: assim mover é instantâneo e não duplica espaço.
+      # Com volumes separados, o Linux trata as pastas como discos diferentes e o app precisa copiar.
+      - /DATA:/media/zima

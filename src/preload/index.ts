@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { AniListAnime } from '../shared/anilistTypes'
-import type { EpisodeCorrection, ExecutionHistoryEntry, ExecutionProgress, ExecutionResult, OrganizationPlan, OrganizationPlanValidation, RollbackResult, ScanResult } from '../shared/types'
+import type { EpisodeCorrection, ExecutionHistoryEntry, ExecutionMode, ExecutionProgress, ExecutionResult, OrganizationPlan, OrganizationPlanValidation, RollbackResult, ScanResult } from '../shared/types'
 import type { AniListSearchResponse, StoredAniListAssociation } from '../shared/anilistTypes'
 
 contextBridge.exposeInMainWorld('kageShelf', {
@@ -16,8 +16,8 @@ contextBridge.exposeInMainWorld('kageShelf', {
     ipcRenderer.invoke('plan:validate', plan),
   approveOrganizationPlan: (planId: string, previewSignature: string): Promise<{ validation: OrganizationPlanValidation; approvedAt: string }> =>
     ipcRenderer.invoke('plan:approve', planId, previewSignature),
-  executeOrganizationPlan: (planId: string): Promise<ExecutionResult> =>
-    ipcRenderer.invoke('execution:run', planId),
+  executeOrganizationPlan: (planId: string, mode?: ExecutionMode): Promise<ExecutionResult> =>
+    ipcRenderer.invoke('execution:run', planId, mode ?? 'copy'),
   cancelOrganizationExecution: (planId: string): Promise<void> =>
     ipcRenderer.invoke('execution:cancel', planId),
   onExecutionProgress: (callback: (progress: ExecutionProgress) => void): (() => void) => {

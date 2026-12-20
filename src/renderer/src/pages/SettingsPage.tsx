@@ -20,7 +20,7 @@ export function SettingsPage() {
             <h2>Sobre</h2>
             <dl className="props props-wide">
               <dt>Versão</dt><dd>KageShelf {APP_VERSION}</dd>
-              <dt>Operação</dt><dd>Somente cópia. A origem nunca é movida, renomeada ou apagada; cada cópia é conferida por SHA-256.</dd>
+              <dt>Operação</dt><dd>Copiar mantém a origem intacta. Mover tira os arquivos da origem depois de conferi-los por SHA-256; no mesmo disco, sem duplicar espaço. As duas podem ser revertidas pelo histórico.</dd>
               <dt>Links simbólicos</dt><dd>Ignorados na varredura.</dd>
               <dt>Arquivos ignorados</dt><dd>Lembrados por pasta de origem, junto com as correções manuais.</dd>
             </dl>

@@ -32,21 +32,25 @@ Windows binaries are not code-signed, so Windows SmartScreen or antivirus softwa
 
 ## Server version (Docker)
 
-KageShelf can also run on a home server, such as ZimaOS, next to Jellyfin. You open it in the browser and it organizes the files directly on the server's disks, without copying them over the network.
+KageShelf can also run on a home server, such as ZimaOS, next to Jellyfin. You open it in the browser, choose the downloaded folder (with the original release names), and it organizes the series directly into the Jellyfin library on the server's disk, without copying anything over the network.
 
 1. Copy [`docker-compose.yml`](docker-compose.yml) and change:
    - `KAGESHELF_PASSWORD`, the login password;
-   - `PUID` and `PGID`, ideally the same user as Jellyfin;
-   - the volumes, so the downloads folder and the Jellyfin library are mounted inside `/media`.
+   - `PUID` and `PGID`, the owner of the downloads (needed to move them out);
+   - `KAGESHELF_ROOTS`, the folders the app may see;
+   - `KAGESHELF_LIBRARY`, the Jellyfin TV library folder.
 2. Start it with `docker compose up -d`, or import the file as a custom app in ZimaOS.
 3. Open `http://SERVER-IP:8790` and sign in.
 
-The interface and the rules are the same as in the desktop app. The differences:
-- folders are chosen in a list of the folders mounted inside `/media`, and the app refuses any path outside them;
-- copies are made by the `PUID:PGID` user;
-- associations, corrections and execution history are kept in `/config`.
+**Move or copy.** On the plan screen you choose between:
+- **Mover** (default on the server): each file is checked by SHA-256 and then leaves the downloads folder. When downloads and library are on the same disk and in the same volume, the move is instant and uses no extra space.
+- **Copiar**: the originals stay where they are.
 
-To build the image yourself, run `docker build -t kageshelf .`. To run the server without Docker, run `npm run build:server && KAGESHELF_ROOTS=/your/folders npm run start:server`.
+Both are recorded in the history and can be reverted. Reverting a move puts the files back with their original names.
+
+**Same volume.** Mount downloads and library through one volume, as the example does with `/DATA`. Two separate volumes look like different disks to Linux, and a move then becomes copy, verify and delete.
+
+**Running without Docker.** Build the image yourself with `docker build -t kageshelf .`, or run the server directly with `npm run build:server && KAGESHELF_ROOTS=/your/folders npm run start:server`.
 
 ## 1.1.1 patch notes
 

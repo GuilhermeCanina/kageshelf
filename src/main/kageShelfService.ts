@@ -26,6 +26,11 @@ export interface KageShelfServiceOptions {
    * The desktop app accepts any path; the server limits paths to its mounted folders.
    */
   assertAllowedPath?: (absolutePath: string) => Promise<void> | void
+  /**
+   * Jellyfin library folder (for example ".../TV Shows"). When set, each series
+   * goes to "<library>/<Series (year)>" instead of a "[Jellyfin]" folder next to the source.
+   */
+  libraryPath?: string
 }
 
 /**
@@ -39,6 +44,16 @@ export function createKageShelfService(options: KageShelfServiceOptions) {
   }
   const associationFilePath = path.join(userDataPath, 'anime-associations.json')
   const correctionFilePath = path.join(userDataPath, 'episode-corrections.json')
+  const libraryPath = options.libraryPath?.trim() ? path.resolve(options.libraryPath.trim()) : null
+  const seriesFolder = (source: string, label: string) => libraryPath
+    ? path.join(libraryPath, label)
+    : path.join(path.dirname(source), `${label} [Jellyfin]`)
+
+  function defaultDestination(sourcePath: unknown): string {
+    if (typeof sourcePath !== 'string' || !sourcePath.trim()) return ''
+    const resolved = path.resolve(sourcePath.trim())
+    return seriesFolder(resolved, safeSeriesName(seriesFolderLabel(seriesNameFromFolder(path.basename(resolved)))))
+  }
 
   const issuedPlans = new Map<string, OrganizationPlan>()
   let activeExecutionPlanId: string | null = null
@@ -51,12 +66,7 @@ export function createKageShelfService(options: KageShelfServiceOptions) {
       await markInterruptedExecutionJournals(userDataPath).catch(() => undefined)
     },
 
-    defaultDestination(sourcePath: unknown): string {
-      if (typeof sourcePath !== 'string' || !sourcePath.trim()) return ''
-      const resolved = path.resolve(sourcePath.trim())
-      const label = safeSeriesName(seriesFolderLabel(seriesNameFromFolder(path.basename(resolved))))
-      return path.join(path.dirname(resolved), `${label} [Jellyfin]`)
-    },
+    defaultDestination,
 
     destinationForAnime(sourcePath: unknown, title: unknown, year: unknown): string {
       if (typeof sourcePath !== 'string' || !sourcePath.trim()) throw new Error('Selecione uma pasta de origem primeiro.')
@@ -67,7 +77,7 @@ export function createKageShelfService(options: KageShelfServiceOptions) {
       const source = path.resolve(sourcePath.trim())
       const safeTitle = safeSeriesName(title)
       const folderLabel = typeof year === 'number' ? `${safeTitle} (${year})` : safeTitle
-      return path.join(path.dirname(source), `${folderLabel} [Jellyfin]`)
+      return seriesFolder(source, folderLabel)
     },
 
     async scan(sourcePath: unknown, destinationPath: unknown): Promise<ScanResult> {
@@ -76,7 +86,11 @@ export function createKageShelfService(options: KageShelfServiceOptions) {
       }
       if (sourcePath.trim()) await assertAllowedPath(sourcePath.trim())
       if (destinationPath.trim()) await assertAllowedPath(destinationPath.trim())
-      const result = await scanLibrary(sourcePath, destinationPath)
+      if (libraryPath && destinationPath.trim() && path.resolve(destinationPath.trim()) === libraryPath) {
+        throw new Error(`Escolha a pasta da série, não a raiz da biblioteca (${libraryPath}). Deixe o destino em branco para usar o sugerido.`)
+      }
+      const automaticDestination = libraryPath && !destinationPath.trim() && sourcePath.trim() ? defaultDestination(sourcePath) : destinationPath
+      const result = await scanLibrary(sourcePath, automaticDestination)
       // The default destination is derived from the source, so check it too.
       await assertAllowedPath(result.destinationPath)
       return result
@@ -124,15 +138,16 @@ export function createKageShelfService(options: KageShelfServiceOptions) {
       return { validation, approvedAt: canonical.approvedAt }
     },
 
-    async execute(planId: unknown) {
+    async execute(planId: unknown, mode: unknown = 'copy') {
       if (typeof planId !== 'string') throw new Error('Identificador do plano inválido.')
+      if (mode !== 'copy' && mode !== 'move') throw new Error('Modo de execução inválido.')
       if (activeExecutionPlanId || activeRollbackRunId) throw new Error('Já existe uma operação de organização ou reversão em andamento.')
       const canonical = issuedPlans.get(planId)
       if (!canonical || !canonical.approvedAt) throw new Error('Aprove o plano nesta sessão antes de executá-lo.')
       activeExecutionPlanId = planId
       cancelledPlanIds.delete(planId)
       try {
-        return await executeOrganizationPlan(canonical, userDataPath, onProgress, () => cancelledPlanIds.has(planId))
+        return await executeOrganizationPlan(canonical, userDataPath, onProgress, () => cancelledPlanIds.has(planId), mode)
       } finally {
         const finishedPlan = issuedPlans.get(planId)
         if (finishedPlan) finishedPlan.approvedAt = null

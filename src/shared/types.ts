@@ -153,6 +153,9 @@ export interface OrganizationPlan {
 
 
 
+/** copy keeps the source; move removes it once the destination is verified. */
+export type ExecutionMode = 'copy' | 'move'
+
 export type ExecutionStatus = 'completed' | 'cancelled' | 'failed' | 'interrupted' | 'rolled-back' | 'partially-rolled-back'
 export type ExecutionStage = 'preparing' | 'copying' | 'completed' | 'cancelled' | 'failed' | 'rolling-back'
 
@@ -179,6 +182,23 @@ export interface ExecutionFileRecord {
   rolledBackAt?: string
   /** Exact staging path used by the publication, for ownership-checked cleanup. */
   stagingRelativePath?: string
+  /** Move mode: how the file reached the destination. */
+  method?: 'copy' | 'link' | 'rename'
+  /** Move mode: set once the original file no longer exists in the source. */
+  sourceRemovedAt?: string
+}
+
+/** Durable intent written before a same-disk move (hard link or rename). */
+export interface PendingMove {
+  itemIndex: number
+  sourceRelativePath: string
+  destinationRelativePath: string
+  sha256: string
+  sizeBytes: number
+  device: number
+  inode: number
+  modifiedAtMs: number
+  kind: MediaFileKind
 }
 
 export interface ExecutionJournalItem {
@@ -210,6 +230,8 @@ export interface PendingRollback {
   device: number
   inode: number
   modifiedAtMs: number
+  /** Move mode: the file is being put back in the source instead of deleted. */
+  restore?: boolean
 }
 
 export interface ExecutionJournal {
@@ -220,6 +242,8 @@ export interface ExecutionJournal {
   createdAt: string
   finishedAt: string | null
   status: ExecutionStatus | 'running'
+  /** Absent in journals written before move mode existed, which were copies. */
+  mode?: ExecutionMode
   sourcePath: string
   destinationPath: string
   /** Full immutable item list retained to allow safe resume after interruption. */
@@ -230,6 +254,8 @@ export interface ExecutionJournal {
   pendingPublication?: PendingPublication | null
   /** Durable intent used to reconcile a rollback interrupted after unlink. */
   pendingRollback?: PendingRollback | null
+  /** Durable intent written before a same-disk move. */
+  pendingMove?: PendingMove | null
   files: ExecutionFileRecord[]
   errors: string[]
 }
@@ -240,6 +266,7 @@ export interface ExecutionHistoryEntry {
   createdAt: string
   finishedAt: string | null
   status: ExecutionStatus | 'running'
+  mode: ExecutionMode
   sourcePath: string
   destinationPath: string
   totalFiles: number
@@ -256,6 +283,7 @@ export interface ExecutionHistoryEntry {
 export interface ExecutionResult {
   runId: string
   planId: string
+  mode: ExecutionMode
   status: ExecutionStatus
   copiedFiles: number
   copiedBytes: number
@@ -279,7 +307,7 @@ export interface KageShelfApi {
   buildOrganizationPlan: (result: ScanResult, aniListId?: number | null) => Promise<OrganizationPlan>
   validateOrganizationPlan: (plan: OrganizationPlan) => Promise<OrganizationPlanValidation>
   approveOrganizationPlan: (planId: string, previewSignature: string) => Promise<OrganizationPlanApproval>
-  executeOrganizationPlan: (planId: string) => Promise<ExecutionResult>
+  executeOrganizationPlan: (planId: string, mode?: ExecutionMode) => Promise<ExecutionResult>
   cancelOrganizationExecution: (planId: string) => Promise<void>
   onExecutionProgress: (callback: (progress: ExecutionProgress) => void) => () => void
   rollbackOrganizationExecution: (runId: string) => Promise<RollbackResult>

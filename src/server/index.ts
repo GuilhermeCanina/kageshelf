@@ -76,6 +76,7 @@ export interface ServerConfig {
   host: string
   password: string
   roots: string[]
+  libraryPath: string
   dataDir: string
   webDir: string
 }
@@ -83,6 +84,7 @@ export interface ServerConfig {
 export async function startServer(config: ServerConfig) {
   await mkdir(config.dataDir, { recursive: true })
   const folders = await createFolderRoots(config.roots)
+  if (config.libraryPath) await folders.assertAllowed(config.libraryPath)
   const auth = createAuth(config.password)
   const listeners = new Set<ServerResponse>()
   let lastProgress: ExecutionProgress | null = null
@@ -90,6 +92,7 @@ export async function startServer(config: ServerConfig) {
   const service = createKageShelfService({
     userDataPath: config.dataDir,
     assertAllowedPath: folders.assertAllowed,
+    libraryPath: config.libraryPath,
     onProgress: (progress) => {
       lastProgress = progress
       const frame = `data: ${JSON.stringify(progress)}\n\n`
@@ -106,7 +109,7 @@ export async function startServer(config: ServerConfig) {
     buildOrganizationPlan: (result, aniListId) => service.buildPlan(result, aniListId),
     validateOrganizationPlan: (plan) => service.validatePlan(plan),
     approveOrganizationPlan: (planId, signature) => service.approvePlan(planId, signature),
-    executeOrganizationPlan: (planId) => service.execute(planId).finally(() => { lastProgress = null }),
+    executeOrganizationPlan: (planId, mode) => service.execute(planId, mode).finally(() => { lastProgress = null }),
     cancelOrganizationExecution: (planId) => service.cancel(planId),
     rollbackOrganizationExecution: (runId) => service.rollback(runId),
     listOrganizationExecutionHistory: () => service.history(),
@@ -240,6 +243,7 @@ function readConfig(): ServerConfig {
     host: process.env.HOST ?? '0.0.0.0',
     password,
     roots: (process.env.KAGESHELF_ROOTS ?? '/media').split(','),
+    libraryPath: process.env.KAGESHELF_LIBRARY ?? '',
     dataDir: path.resolve(process.env.KAGESHELF_DATA ?? '/config'),
     webDir: path.resolve(process.env.KAGESHELF_WEB ?? path.join(here, 'web'))
   }
@@ -276,7 +280,7 @@ const isEntryPoint = process.argv[1] && path.resolve(process.argv[1]) === fileUR
 if (isEntryPoint) {
   const config = readConfig()
   dropPrivileges(config.dataDir).then(() => startServer(config)).then(({ roots }) => {
-    console.log(`KageShelf ouvindo em http://${config.host}:${config.port} · pastas liberadas: ${roots.join(', ')}`)
+    console.log(`KageShelf ouvindo em http://${config.host}:${config.port} · pastas liberadas: ${roots.join(', ')}${config.libraryPath ? ` · biblioteca: ${config.libraryPath}` : ''}`)
   }).catch((cause: unknown) => {
     console.error(cause instanceof Error ? cause.message : cause)
     process.exit(1)
