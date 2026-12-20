@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
-import { chmod, link, lstat, mkdir, open, readFile, readdir, rename, unlink } from 'node:fs/promises'
+import { chmod, link, lstat, mkdir, open, readFile, readdir, rename, rmdir, unlink } from 'node:fs/promises'
 import type { Stats } from 'node:fs'
 import path from 'node:path'
 import { Transform } from 'node:stream'
@@ -164,6 +164,7 @@ async function readJournal(userDataDir: string, runId: string): Promise<Executio
     safeResolve(parsed.destinationPath, file.destinationRelativePath)
   }
   if (parsed.mode !== undefined && parsed.mode !== 'copy' && parsed.mode !== 'move') throw new Error('Modo de execução inválido no diário.')
+  if (parsed.leftoverFiles !== undefined && (!Array.isArray(parsed.leftoverFiles) || parsed.leftoverFiles.some((entry) => typeof entry !== 'string'))) throw new Error('Lista de arquivos restantes inválida no diário.')
   for (const file of parsed.files) {
     if (file.method !== undefined && !['copy', 'link', 'rename'].includes(file.method)) throw new Error('Método de publicação inválido no diário.')
     if (file.sourceRemovedAt !== undefined && typeof file.sourceRemovedAt !== 'string') throw new Error('Registro de remoção da origem inválido no diário.')
@@ -211,7 +212,8 @@ function toResult(journal: ExecutionJournal): ExecutionResult {
     copiedFiles: journal.files.length,
     copiedBytes: journal.files.reduce((sum, file) => sum + file.sizeBytes, 0),
     errors: [...journal.errors],
-    rollbackAvailable: Boolean(journal.pendingPublication) || (journal.files.some((file) => !file.rolledBackAt) && journal.status !== 'rolled-back')
+    rollbackAvailable: Boolean(journal.pendingPublication) || (journal.files.some((file) => !file.rolledBackAt) && journal.status !== 'rolled-back'),
+    ...(journal.mode === 'move' ? { leftoverFiles: journal.leftoverFiles ?? [], sourceFolderRemoved: journal.sourceFolderRemoved ?? false } : {})
   }
 }
 
@@ -476,6 +478,44 @@ async function removeMovedSource(journal: ExecutionJournal, userDataDir: string,
   await saveJournal(userDataDir, journal)
 }
 
+/**
+ * After a completed move, removes the folders it left empty in the source,
+ * deepest first, and lists any file that stayed behind (extras the plan did
+ * not include, such as .nfo or images). rmdir only removes empty folders, so
+ * nothing else can be deleted here.
+ */
+async function tidyMovedSource(journal: ExecutionJournal, keepFolders: string[]): Promise<void> {
+  const root = path.resolve(journal.sourcePath)
+  // Folders the user mounted or configured (such as Downloads itself) are emptied but never removed.
+  const kept = new Set(keepFolders.map((folder) => path.resolve(folder)))
+  const leftovers: string[] = []
+  async function visit(directory: string): Promise<boolean> {
+    const info = await lstatMissing(directory)
+    if (!info) return true
+    if (info.isSymbolicLink() || !info.isDirectory()) return false
+    let empty = true
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const child = path.join(directory, entry.name)
+      if (entry.isDirectory() && !entry.isSymbolicLink()) {
+        if (!await visit(child)) empty = false
+      } else {
+        empty = false
+        if (leftovers.length < 50) leftovers.push(path.relative(root, child).split(path.sep).join('/'))
+      }
+    }
+    if (!empty) return false
+    if (kept.has(directory) || path.dirname(directory) === directory) return false
+    try {
+      await rmdir(directory)
+      return true
+    } catch {
+      return false
+    }
+  }
+  journal.sourceFolderRemoved = await visit(root) && !await lstatMissing(root)
+  journal.leftoverFiles = leftovers
+}
+
 /** Finishes a same-disk move interrupted between the intent and the journal record. */
 async function reconcilePendingMove(journal: ExecutionJournal, userDataDir: string): Promise<void> {
   const pending = journal.pendingMove
@@ -621,11 +661,17 @@ async function validateRemainingItems(journal: ExecutionJournal): Promise<void> 
   }
 }
 
+export interface ExecutionOptions {
+  /** Move mode: folders that are emptied but never removed, such as the mounted Downloads folder. */
+  keepFolders?: string[]
+}
+
 async function runJournal(
   journal: ExecutionJournal,
   userDataDir: string,
   emit: (progress: ExecutionProgress) => void,
-  isCancelled: () => boolean
+  isCancelled: () => boolean,
+  options: ExecutionOptions = {}
 ): Promise<ExecutionResult> {
   if (!journal.items) throw new Error('O registro não contém a lista de itens necessária para executar ou retomar.')
   const items = journal.items
@@ -796,6 +842,7 @@ async function runJournal(
       }
     }
     if (journal.status === 'running') journal.status = 'completed'
+    if (journal.status === 'completed' && journal.mode === 'move') await tidyMovedSource(journal, options.keepFolders ?? []).catch(() => undefined)
   } catch (error) {
     journal.status = 'failed'
     journal.errors.push(error instanceof Error ? error.message : String(error))
@@ -813,7 +860,8 @@ export async function executeOrganizationPlan(
   userDataDir: string,
   emit: (progress: ExecutionProgress) => void,
   isCancelled: () => boolean,
-  mode: ExecutionMode = 'copy'
+  mode: ExecutionMode = 'copy',
+  options: ExecutionOptions = {}
 ): Promise<ExecutionResult> {
   if (mode !== 'copy' && mode !== 'move') throw new Error('Modo de execução inválido.')
   if (!plan || !plan.approvedAt) throw new Error('Aprove o plano antes de executar a organização.')
@@ -843,14 +891,15 @@ export async function executeOrganizationPlan(
     attempts: 1
   }
   await saveJournal(userDataDir, journal)
-  return runJournal(journal, userDataDir, emit, isCancelled)
+  return runJournal(journal, userDataDir, emit, isCancelled, options)
 }
 
 export async function resumeOrganizationExecution(
   userDataDir: string,
   runId: string,
   emit: (progress: ExecutionProgress) => void,
-  isCancelled: () => boolean
+  isCancelled: () => boolean,
+  options: ExecutionOptions = {}
 ): Promise<ExecutionResult> {
   const journal = await readJournal(userDataDir, runId)
   if (!RESUMABLE_STATUSES.has(journal.status)) throw new Error(`A execução ${journal.status} não pode ser retomada.`)
@@ -877,6 +926,7 @@ export async function resumeOrganizationExecution(
     journal.status = 'completed'
     journal.finishedAt = new Date().toISOString()
     journal.attempts = (journal.attempts ?? 1) + 1
+    if (journal.mode === 'move') await tidyMovedSource(journal, options.keepFolders ?? []).catch(() => undefined)
     await saveJournal(userDataDir, journal)
     const totalBytes = journal.items.reduce((sum, item) => sum + item.sizeBytes, 0)
     const copiedBytes = journal.files.reduce((sum, file) => sum + file.sizeBytes, 0)
@@ -899,7 +949,7 @@ export async function resumeOrganizationExecution(
   journal.finishedAt = null
   journal.attempts = (journal.attempts ?? 1) + 1
   await saveJournal(userDataDir, journal)
-  return runJournal(journal, userDataDir, emit, isCancelled)
+  return runJournal(journal, userDataDir, emit, isCancelled, options)
 }
 
 /** Marks journals left in `running` by a previous app process as interrupted. */

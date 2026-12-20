@@ -93,6 +93,7 @@ export async function startServer(config: ServerConfig) {
     userDataPath: config.dataDir,
     assertAllowedPath: folders.assertAllowed,
     libraryPath: config.libraryPath,
+    keepFolders: folders.roots,
     onProgress: (progress) => {
       lastProgress = progress
       const frame = `data: ${JSON.stringify(progress)}\n\n`

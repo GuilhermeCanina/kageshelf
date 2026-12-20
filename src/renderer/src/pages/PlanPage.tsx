@@ -107,6 +107,13 @@ export function PlanPage(props: PlanPageProps) {
         <InfoBar tone={executionResult && executionResult.status !== 'completed' ? 'warn' : executionBusy ? 'info' : 'ok'} action={executionResult?.rollbackAvailable ? <button className="button button-small" onClick={props.onRollback} disabled={props.rollbackBusy}>{props.rollbackBusy ? 'Revertendo…' : 'Reverter'}</button> : undefined}>
           <b>{executionTitle(executionBusy, executionResult, props.executionMode)}</b>
           {executionResult && <> — {executionResult.copiedFiles} arquivo(s), {formatBytes(executionResult.copiedBytes)}</>}
+          {executionResult?.mode === 'move' && executionResult.status === 'completed' && !props.rollbackResult && (
+            executionResult.sourceFolderRemoved
+              ? <> · a pasta de origem foi removida</>
+              : (executionResult.leftoverFiles?.length ?? 0) > 0
+                ? <> · ficaram na origem {executionResult.leftoverFiles!.length} arquivo(s) que não são episódios: {executionResult.leftoverFiles!.slice(0, 3).join(', ')}{executionResult.leftoverFiles!.length > 3 ? '…' : ''}</>
+                : null
+          )}
           {props.rollbackResult && <> · Reversão: {props.rollbackResult.removedFiles} removido(s), {props.rollbackResult.skippedFiles} preservado(s)</>}
           {executionBusy && executionProgress && <> — {executionProgress.message}</>}
           {executionBusy && executionProgress && (

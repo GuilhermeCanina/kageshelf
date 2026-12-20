@@ -25,3 +25,9 @@ services:
       # Um único volume para Downloads e Media: assim mover é instantâneo e não duplica espaço.
       # Com volumes separados, o Linux trata as pastas como discos diferentes e o app precisa copiar.
       - /DATA:/media/zima
+    # Esconde do container as pastas de /DATA que o KageShelf não usa.
+    tmpfs:
+      - /media/zima/AppData:ro
+      - /media/zima/Backup:ro
+      - /media/zima/Documents:ro
+      - /media/zima/Gallery:ro

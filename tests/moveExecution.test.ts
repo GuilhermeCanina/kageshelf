@@ -45,7 +45,7 @@ describe('move mode', () => {
     expect(result.status).toBe('completed')
     expect(result.mode).toBe('move')
     expect(result.copiedFiles).toBe(2)
-    expect(await readdir(source)).toEqual([])
+    expect(await exists(source)).toBe(false)
     const first = path.join(destination, 'Season 01', 'Anime S01E01.mkv')
     expect(await readFile(first, 'utf8')).toBe('one')
     // Same inode: the data was not rewritten, so no extra space was used.
@@ -77,6 +77,7 @@ describe('move mode', () => {
     const { source, destination, userData } = await library({ 'Anime.S01E01.1080p.mkv': 'one' })
     const plan = await approvedPlan(source, destination)
     const result = await executeOrganizationPlan(plan, userData, () => undefined, () => false, 'move')
+    await mkdir(source, { recursive: true })
     await writeFile(path.join(source, 'Anime.S01E01.1080p.mkv'), 'a different download')
 
     const rollback = await rollbackOrganizationExecution(userData, result.runId)
@@ -100,7 +101,8 @@ describe('move mode', () => {
     const resumed = await resumeOrganizationExecution(userData, result.runId, () => undefined, () => false)
     expect(resumed.status).toBe('completed')
     expect(resumed.copiedFiles).toBe(2)
-    expect(await readdir(source)).toEqual([])
+    expect(resumed.sourceFolderRemoved).toBe(true)
+    expect(await exists(source)).toBe(false)
     expect(await readFile(path.join(destination, 'Season 01', 'Anime S01E02.mkv'), 'utf8')).toBe('two')
   })
 
@@ -156,5 +158,40 @@ describe('move mode', () => {
     await expect(resumeOrganizationExecution(userData, copied.runId, () => undefined, () => false)).rejects.toThrow(/não corresponde ao destino verificado/)
     expect(await exists(path.join(source, 'Anime.S01E01.1080p.mkv'))).toBe(false)
     expect(await readFile(path.join(source, 'Anime.S01E02.1080p.mkv'), 'utf8')).toBe('changed after the copy')
+  })
+})
+
+describe('move mode cleanup', () => {
+  it('removes the emptied source folder and reports files that stayed behind', async () => {
+    const { source, destination, userData } = await library({ 'Anime.S01E01.1080p.mkv': 'one' })
+    await mkdir(path.join(source, 'Sample'))
+    const plan = await approvedPlan(source, destination)
+    const result = await executeOrganizationPlan(plan, userData, () => undefined, () => false, 'move')
+    expect(result.sourceFolderRemoved).toBe(true)
+    expect(await exists(source)).toBe(false)
+
+    // Rollback recreates the folder and puts the file back.
+    await rollbackOrganizationExecution(userData, result.runId)
+    expect(await readFile(path.join(source, 'Anime.S01E01.1080p.mkv'), 'utf8')).toBe('one')
+  })
+
+  it('keeps the source folder when files outside the plan are left in it', async () => {
+    const { source, destination, userData } = await library({ 'Anime.S01E01.1080p.mkv': 'one', 'release.nfo': 'info' })
+    const plan = await approvedPlan(source, destination)
+    const result = await executeOrganizationPlan(plan, userData, () => undefined, () => false, 'move')
+    expect(result.sourceFolderRemoved).toBe(false)
+    expect(result.leftoverFiles).toEqual(['release.nfo'])
+    expect(await readdir(source)).toEqual(['release.nfo'])
+  })
+})
+
+describe('move mode keeps mounted folders', () => {
+  it('empties but never removes a protected source folder such as Downloads itself', async () => {
+    const { source, destination, userData } = await library({ 'Anime.S01E01.1080p.mkv': 'one' })
+    const plan = await approvedPlan(source, destination)
+    const result = await executeOrganizationPlan(plan, userData, () => undefined, () => false, 'move', { keepFolders: [source] })
+    expect(result.status).toBe('completed')
+    expect(result.sourceFolderRemoved).toBe(false)
+    expect(await readdir(source)).toEqual([])
   })
 })

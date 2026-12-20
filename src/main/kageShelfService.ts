@@ -31,6 +31,8 @@ export interface KageShelfServiceOptions {
    * goes to "<library>/<Series (year)>" instead of a "[Jellyfin]" folder next to the source.
    */
   libraryPath?: string
+  /** Folders a move may empty but must never remove (the mounted folders on the server). */
+  keepFolders?: string[]
 }
 
 /**
@@ -45,6 +47,7 @@ export function createKageShelfService(options: KageShelfServiceOptions) {
   const associationFilePath = path.join(userDataPath, 'anime-associations.json')
   const correctionFilePath = path.join(userDataPath, 'episode-corrections.json')
   const libraryPath = options.libraryPath?.trim() ? path.resolve(options.libraryPath.trim()) : null
+  const executionOptions = { keepFolders: [...(options.keepFolders ?? []), ...(libraryPath ? [libraryPath] : [])] }
   const seriesFolder = (source: string, label: string) => libraryPath
     ? path.join(libraryPath, label)
     : path.join(path.dirname(source), `${label} [Jellyfin]`)
@@ -147,7 +150,7 @@ export function createKageShelfService(options: KageShelfServiceOptions) {
       activeExecutionPlanId = planId
       cancelledPlanIds.delete(planId)
       try {
-        return await executeOrganizationPlan(canonical, userDataPath, onProgress, () => cancelledPlanIds.has(planId), mode)
+        return await executeOrganizationPlan(canonical, userDataPath, onProgress, () => cancelledPlanIds.has(planId), mode, executionOptions)
       } finally {
         const finishedPlan = issuedPlans.get(planId)
         if (finishedPlan) finishedPlan.approvedAt = null
@@ -181,7 +184,7 @@ export function createKageShelfService(options: KageShelfServiceOptions) {
       activeExecutionPlanId = runId
       cancelledPlanIds.delete(runId)
       try {
-        return await resumeOrganizationExecution(userDataPath, runId, onProgress, () => cancelledPlanIds.has(runId))
+        return await resumeOrganizationExecution(userDataPath, runId, onProgress, () => cancelledPlanIds.has(runId), executionOptions)
       } finally {
         activeExecutionPlanId = null
         cancelledPlanIds.delete(runId)

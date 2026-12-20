@@ -256,6 +256,9 @@ export interface ExecutionJournal {
   pendingRollback?: PendingRollback | null
   /** Durable intent written before a same-disk move. */
   pendingMove?: PendingMove | null
+  /** Move mode: files left in the source after the move (not part of the plan). */
+  leftoverFiles?: string[]
+  sourceFolderRemoved?: boolean
   files: ExecutionFileRecord[]
   errors: string[]
 }
@@ -289,6 +292,10 @@ export interface ExecutionResult {
   copiedBytes: number
   errors: string[]
   rollbackAvailable: boolean
+  /** Move mode: files that were not part of the plan and stayed in the source folder. */
+  leftoverFiles?: string[]
+  /** Move mode: whether the emptied source folder was removed. */
+  sourceFolderRemoved?: boolean
 }
 
 export interface RollbackResult {
