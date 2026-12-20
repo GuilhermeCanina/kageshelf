@@ -30,6 +30,24 @@ Download the latest release from the [GitHub Releases page](https://github.com/G
 
 Windows binaries are not code-signed, so Windows SmartScreen or antivirus software may show a warning. On Linux systems without FUSE 2, an AppImage may need to be launched with `--appimage-extract-and-run`.
 
+## Server version (Docker)
+
+KageShelf can also run on a home server, such as ZimaOS, next to Jellyfin. You open it in the browser and it organizes the files directly on the server's disks, without copying them over the network.
+
+1. Copy [`docker-compose.yml`](docker-compose.yml) and change:
+   - `KAGESHELF_PASSWORD`, the login password;
+   - `PUID` and `PGID`, ideally the same user as Jellyfin;
+   - the volumes, so the downloads folder and the Jellyfin library are mounted inside `/media`.
+2. Start it with `docker compose up -d`, or import the file as a custom app in ZimaOS.
+3. Open `http://SERVER-IP:8790` and sign in.
+
+The interface and the rules are the same as in the desktop app. The differences:
+- folders are chosen in a list of the folders mounted inside `/media`, and the app refuses any path outside them;
+- copies are made by the `PUID:PGID` user;
+- associations, corrections and execution history are kept in `/config`.
+
+To build the image yourself, run `docker build -t kageshelf .`. To run the server without Docker, run `npm run build:server && KAGESHELF_ROOTS=/your/folders npm run start:server`.
+
 ## 1.1.1 patch notes
 
 - Clean the series name taken from release-style source folders (for example `Fool.Night.S01.1080p.NF.WEB-DL.DUAL.DDP5.1.H.264-VARYG` becomes `Fool Night`), so the destination follows Jellyfin's `Series Name (year)/Season 01/Series Name S01E01.mkv` layout and the AniList search starts from the real title. Season, resolution, source, codec, audio and group tags are dropped; a year in the name is kept for the folder.

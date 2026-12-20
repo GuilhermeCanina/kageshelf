@@ -1,0 +1,23 @@
+# KageShelf no servidor (ZimaOS, Unraid, qualquer Docker).
+# Abra http://IP-DO-SERVIDOR:8790 no navegador e entre com a senha abaixo.
+name: kageshelf
+services:
+  kageshelf:
+    image: ghcr.io/guilhermecanina/kageshelf:latest
+    container_name: kageshelf
+    restart: unless-stopped
+    ports:
+      - "8790:8790"
+    environment:
+      # Troque antes de subir. Sem ela, uma senha temporária aparece no log a cada início.
+      KAGESHELF_PASSWORD: troque-esta-senha
+      # Use o mesmo usuário do Jellyfin, para os arquivos organizados terem o mesmo dono.
+      PUID: "1000"
+      PGID: "1000"
+      TZ: America/Sao_Paulo
+    volumes:
+      # Associações, correções e histórico de cópias.
+      - /DATA/AppData/kageshelf:/config
+      # O app só enxerga o que estiver montado dentro de /media.
+      - /DATA/Downloads:/media/downloads
+      - /DATA/Media:/media/biblioteca

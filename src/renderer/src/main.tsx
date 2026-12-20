@@ -3,6 +3,13 @@ import { createRoot } from 'react-dom/client'
 import App from './App'
 import './styles.css'
 import { APP_VERSION } from './lib/format'
+import { createWebApi } from './lib/webApi'
+
+// The desktop preload provides window.kageShelf; in a browser the server does.
+if (!window.kageShelf) {
+  window.kageShelf = createWebApi()
+  document.documentElement.dataset.mode = 'web'
+}
 
 // The page title becomes the window title, so keep the version in it.
 document.title = `KageShelf ${APP_VERSION}`

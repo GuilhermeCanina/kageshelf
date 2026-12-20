@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { AlertTriangle, CheckCircle2, ClipboardList, FolderOpen, History, Info, Settings, X, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ClipboardList, FolderOpen, History, Info, LogOut, Settings, X, XCircle } from 'lucide-react'
 import { APP_VERSION } from '../lib/format'
 
 export type NavItem = 'Arquivos' | 'Plano' | 'Histórico' | 'Configurações'
@@ -36,6 +36,14 @@ export function Sidebar({ active, counts, onNavigate }: { active: NavItem; count
       </nav>
       <div className="sidebar-bottom">
         <NavButton item="Configurações" active={active === 'Configurações'} onNavigate={onNavigate} />
+        {document.documentElement.dataset.mode === 'web' && (
+          <form method="post" action="/logout">
+            <button className="nav-item" type="submit">
+              <LogOut size={16} strokeWidth={2} aria-hidden="true" />
+              <span>Sair</span>
+            </button>
+          </form>
+        )}
         <span className="sidebar-version">v{APP_VERSION}</span>
       </div>
     </aside>

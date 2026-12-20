@@ -10,5 +10,5 @@
     "types": ["node", "vitest/globals"],
     "noEmit": true
   },
-  "include": ["electron.vite.config.ts", "src/main/**/*.ts", "src/preload/**/*.ts", "src/shared/**/*.ts", "tests/**/*.ts"]
+  "include": ["electron.vite.config.ts", "vite.server.config.ts", "vite.web.config.ts", "src/server/**/*.ts", "src/main/**/*.ts", "src/preload/**/*.ts", "src/shared/**/*.ts", "tests/**/*.ts"]
 }
