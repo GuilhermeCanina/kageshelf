@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rm, symlink } from 'node:fs/promises'
+import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -94,6 +94,23 @@ describe('library folder on the server', () => {
 
     expect(service.defaultDestination(source)).toBe(path.join(library, 'Fool Night'))
     expect(service.destinationForAnime(source, 'Fool Night', 2026)).toBe(path.join(library, 'Fool Night (2026)'))
-    await expect(service.scan(source, library)).rejects.toThrow('não a raiz da biblioteca')
+  })
+
+  it('creates the title folder when a library itself is chosen, and sends AniList movies to the movie library', async () => {
+    const { createKageShelfService } = await import('../src/main/kageShelfService')
+    const root = await tempDir()
+    const shows = path.join(root, 'Media', 'TV Shows')
+    const movies = path.join(root, 'Media', 'Filmes')
+    const source = path.join(root, 'Downloads', 'BLOOD-C The Last Dark (2012)')
+    await mkdir(shows, { recursive: true })
+    await mkdir(movies, { recursive: true })
+    await mkdir(source, { recursive: true })
+    await writeFile(path.join(source, 'BLOOD-C The Last Dark (2012) [1080p].mkv'), 'movie')
+    const service = createKageShelfService({ userDataPath: path.join(root, 'config'), onProgress: () => undefined, libraryPath: shows, movieLibraryPath: movies })
+
+    expect((await service.scan(source, movies)).destinationPath).toBe(path.join(movies, 'BLOOD-C The Last Dark (2012)'))
+    expect((await service.scan(source, shows)).destinationPath).toBe(path.join(shows, 'BLOOD-C The Last Dark (2012)'))
+    expect(service.destinationForAnime(source, 'Blood-C: The Last Dark', 2012, 'movie')).toBe(path.join(movies, 'Blood-C The Last Dark (2012)'))
+    expect(service.destinationForAnime(source, 'Blood-C', 2011, 'series')).toBe(path.join(shows, 'Blood-C (2011)'))
   })
 })

@@ -127,7 +127,7 @@ function handle(channel: string, run: (...args: unknown[]) => unknown): void {
 }
 
 handle('path:default-destination', (sourcePath) => service.defaultDestination(sourcePath))
-handle('path:destination-for-anime', (sourcePath, title, year) => service.destinationForAnime(sourcePath, title, year))
+handle('path:destination-for-anime', (sourcePath, title, year, kind) => service.destinationForAnime(sourcePath, title, year, kind))
 handle('library:scan', (sourcePath, destinationPath) => service.scan(sourcePath, destinationPath))
 handle('plan:build', (scanResult, aniListId) => service.buildPlan(scanResult, aniListId))
 handle('plan:validate', (plan) => service.validatePlan(plan))

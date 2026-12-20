@@ -83,7 +83,7 @@ export function createWebApi(): KageShelfApi {
       if (!Number.isSafeInteger(animeId) || animeId <= 0) throw new Error('Identificador de anime inválido.')
       window.open(`https://anilist.co/anime/${animeId}`, '_blank', 'noopener,noreferrer')
     },
-    defaultDestinationForAnime: (sourcePath, title, year) => call('defaultDestinationForAnime', sourcePath, title, year),
+    defaultDestinationForAnime: (sourcePath, title, year, kind) => call('defaultDestinationForAnime', sourcePath, title, year, kind ?? 'series'),
     getAniListAssociation: (sourcePath) => call('getAniListAssociation', sourcePath),
     saveAniListAssociation: (sourcePath, anime) => call('saveAniListAssociation', sourcePath, anime),
     removeAniListAssociation: (sourcePath) => call('removeAniListAssociation', sourcePath),

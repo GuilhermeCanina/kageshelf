@@ -35,8 +35,8 @@ contextBridge.exposeInMainWorld('kageShelf', {
     ipcRenderer.invoke('anilist:search', query),
   openAniListPage: (animeId: number): Promise<void> =>
     ipcRenderer.invoke('anilist:open-page', animeId),
-  defaultDestinationForAnime: (sourcePath: string, title: string, year: number | null): Promise<string> =>
-    ipcRenderer.invoke('path:destination-for-anime', sourcePath, title, year),
+  defaultDestinationForAnime: (sourcePath: string, title: string, year: number | null, kind?: 'series' | 'movie'): Promise<string> =>
+    ipcRenderer.invoke('path:destination-for-anime', sourcePath, title, year, kind ?? 'series'),
   getAniListAssociation: (sourcePath: string): Promise<StoredAniListAssociation | null> =>
     ipcRenderer.invoke('association:get', sourcePath),
   saveAniListAssociation: (sourcePath: string, anime: AniListAnime): Promise<StoredAniListAssociation> =>

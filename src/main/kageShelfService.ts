@@ -31,6 +31,8 @@ export interface KageShelfServiceOptions {
    * goes to "<library>/<Series (year)>" instead of a "[Jellyfin]" folder next to the source.
    */
   libraryPath?: string
+  /** Jellyfin movie library folder (for example ".../Filmes"), used for AniList movies. */
+  movieLibraryPath?: string
   /** Folders a move may empty but must never remove (the mounted folders on the server). */
   keepFolders?: string[]
 }
@@ -46,16 +48,22 @@ export function createKageShelfService(options: KageShelfServiceOptions) {
   }
   const associationFilePath = path.join(userDataPath, 'anime-associations.json')
   const correctionFilePath = path.join(userDataPath, 'episode-corrections.json')
-  const libraryPath = options.libraryPath?.trim() ? path.resolve(options.libraryPath.trim()) : null
-  const executionOptions = { keepFolders: [...(options.keepFolders ?? []), ...(libraryPath ? [libraryPath] : [])] }
-  const seriesFolder = (source: string, label: string) => libraryPath
-    ? path.join(libraryPath, label)
-    : path.join(path.dirname(source), `${label} [Jellyfin]`)
+  const resolveOptional = (value?: string) => value?.trim() ? path.resolve(value.trim()) : null
+  const libraryPath = resolveOptional(options.libraryPath)
+  const movieLibraryPath = resolveOptional(options.movieLibraryPath)
+  const libraries = [libraryPath, movieLibraryPath].filter((entry): entry is string => Boolean(entry))
+  const executionOptions = { keepFolders: [...(options.keepFolders ?? []), ...libraries] }
+  const libraryFor = (kind: unknown) => kind === 'movie' ? movieLibraryPath ?? libraryPath : libraryPath
+  const titleFolder = (source: string, label: string, kind: unknown = 'series') => {
+    const library = libraryFor(kind)
+    return library ? path.join(library, label) : path.join(path.dirname(source), `${label} [Jellyfin]`)
+  }
+  const labelFromSource = (source: string) => safeSeriesName(seriesFolderLabel(seriesNameFromFolder(path.basename(source))))
 
   function defaultDestination(sourcePath: unknown): string {
     if (typeof sourcePath !== 'string' || !sourcePath.trim()) return ''
     const resolved = path.resolve(sourcePath.trim())
-    return seriesFolder(resolved, safeSeriesName(seriesFolderLabel(seriesNameFromFolder(path.basename(resolved)))))
+    return titleFolder(resolved, labelFromSource(resolved))
   }
 
   const issuedPlans = new Map<string, OrganizationPlan>()
@@ -71,7 +79,8 @@ export function createKageShelfService(options: KageShelfServiceOptions) {
 
     defaultDestination,
 
-    destinationForAnime(sourcePath: unknown, title: unknown, year: unknown): string {
+    /** kind "movie" sends AniList movies to the movie library when one is configured. */
+    destinationForAnime(sourcePath: unknown, title: unknown, year: unknown, kind: unknown = 'series'): string {
       if (typeof sourcePath !== 'string' || !sourcePath.trim()) throw new Error('Selecione uma pasta de origem primeiro.')
       if (typeof title !== 'string' || !title.trim() || title.length > 200) throw new Error('Título inválido para sugerir a pasta de destino.')
       if (year !== null && year !== undefined && (typeof year !== 'number' || !Number.isInteger(year) || year < 1900 || year > 2200)) {
@@ -80,7 +89,7 @@ export function createKageShelfService(options: KageShelfServiceOptions) {
       const source = path.resolve(sourcePath.trim())
       const safeTitle = safeSeriesName(title)
       const folderLabel = typeof year === 'number' ? `${safeTitle} (${year})` : safeTitle
-      return seriesFolder(source, folderLabel)
+      return titleFolder(source, folderLabel, kind)
     },
 
     async scan(sourcePath: unknown, destinationPath: unknown): Promise<ScanResult> {
@@ -89,11 +98,14 @@ export function createKageShelfService(options: KageShelfServiceOptions) {
       }
       if (sourcePath.trim()) await assertAllowedPath(sourcePath.trim())
       if (destinationPath.trim()) await assertAllowedPath(destinationPath.trim())
-      if (libraryPath && destinationPath.trim() && path.resolve(destinationPath.trim()) === libraryPath) {
-        throw new Error(`Escolha a pasta da série, não a raiz da biblioteca (${libraryPath}). Deixe o destino em branco para usar o sugerido.`)
+      let target = destinationPath
+      if (sourcePath.trim()) {
+        const chosen = destinationPath.trim() ? path.resolve(destinationPath.trim()) : null
+        // Choosing a library itself (TV Shows, Filmes) means "put this title inside it".
+        if (chosen && libraries.includes(chosen)) target = path.join(chosen, labelFromSource(path.resolve(sourcePath.trim())))
+        else if (!chosen && libraryPath) target = defaultDestination(sourcePath)
       }
-      const automaticDestination = libraryPath && !destinationPath.trim() && sourcePath.trim() ? defaultDestination(sourcePath) : destinationPath
-      const result = await scanLibrary(sourcePath, automaticDestination)
+      const result = await scanLibrary(sourcePath, target)
       // The default destination is derived from the source, so check it too.
       await assertAllowedPath(result.destinationPath)
       return result

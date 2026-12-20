@@ -19,6 +19,8 @@ services:
       KAGESHELF_ROOTS: /media/zima/Downloads,/media/zima/Media
       # ...e cria cada série dentro da biblioteca do Jellyfin: "TV Shows/Nome da Série (ano)".
       KAGESHELF_LIBRARY: "/media/zima/Media/TV Shows"
+      # Filmes do AniList vão para a biblioteca de filmes: "Filmes/Nome do Filme (ano)".
+      KAGESHELF_MOVIE_LIBRARY: /media/zima/Media/Filmes
     volumes:
       # Associações, correções e histórico.
       - /DATA/AppData/kageshelf:/config

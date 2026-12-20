@@ -322,7 +322,7 @@ export interface KageShelfApi {
   resumeOrganizationExecution: (runId: string) => Promise<ExecutionResult>
   searchAniList: (query: string) => Promise<AniListSearchResponse>
   openAniListPage: (animeId: number) => Promise<void>
-  defaultDestinationForAnime: (sourcePath: string, title: string, year: number | null) => Promise<string>
+  defaultDestinationForAnime: (sourcePath: string, title: string, year: number | null, kind?: 'series' | 'movie') => Promise<string>
   getAniListAssociation: (sourcePath: string) => Promise<StoredAniListAssociation | null>
   saveAniListAssociation: (sourcePath: string, anime: AniListAnime) => Promise<StoredAniListAssociation>
   removeAniListAssociation: (sourcePath: string) => Promise<void>

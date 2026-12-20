@@ -207,7 +207,8 @@ export default function App() {
             targetPath = await window.kageShelf.defaultDestinationForAnime(
               requestedSourcePath,
               preferredAniListTitle(association.anime, scanned.seriesName),
-              aniListYear(association.anime)
+              aniListYear(association.anime),
+              association.anime.format === 'MOVIE' ? 'movie' : 'series'
             )
             if (!isCurrentRequest()) return
           }
@@ -507,7 +508,8 @@ export default function App() {
         targetPath = await window.kageShelf.defaultDestinationForAnime(
           requestedSourcePath,
           preferredAniListTitle(anime, requestedBaseResult.seriesName),
-          aniListYear(anime)
+          aniListYear(anime),
+          anime.format === 'MOVIE' ? 'movie' : 'series'
         )
         if (analysisRequestId.current !== requestId) return
       }
@@ -833,7 +835,7 @@ export default function App() {
             <section className="start-card">
               <div className="start-icon"><FolderSearch size={26} strokeWidth={1.8} aria-hidden="true" /></div>
               <h1>Organizar uma série</h1>
-              <p>Escolha a pasta com os episódios. O KageShelf mostra como tudo ficaria no Jellyfin antes de copiar qualquer coisa — a origem nunca é alterada.</p>
+              <p>Escolha a pasta com os episódios. O KageShelf mostra como tudo ficaria no Jellyfin, e nenhum arquivo é tocado antes de você aprovar o plano.</p>
               <div className="start-paths">{pathFields}</div>
               {error && <Alert tone="error" title="Não foi possível analisar" onClose={() => setError('')}>{error}</Alert>}
               <div className="start-actions">

@@ -77,6 +77,7 @@ export interface ServerConfig {
   password: string
   roots: string[]
   libraryPath: string
+  movieLibraryPath: string
   dataDir: string
   webDir: string
 }
@@ -85,6 +86,7 @@ export async function startServer(config: ServerConfig) {
   await mkdir(config.dataDir, { recursive: true })
   const folders = await createFolderRoots(config.roots)
   if (config.libraryPath) await folders.assertAllowed(config.libraryPath)
+  if (config.movieLibraryPath) await folders.assertAllowed(config.movieLibraryPath)
   const auth = createAuth(config.password)
   const listeners = new Set<ServerResponse>()
   let lastProgress: ExecutionProgress | null = null
@@ -93,6 +95,7 @@ export async function startServer(config: ServerConfig) {
     userDataPath: config.dataDir,
     assertAllowedPath: folders.assertAllowed,
     libraryPath: config.libraryPath,
+    movieLibraryPath: config.movieLibraryPath,
     keepFolders: folders.roots,
     onProgress: (progress) => {
       lastProgress = progress
@@ -105,7 +108,7 @@ export async function startServer(config: ServerConfig) {
   // Same names and arguments as window.kageShelf in the desktop app.
   const commands: Record<string, (...args: unknown[]) => unknown> = {
     defaultDestination: (sourcePath) => service.defaultDestination(sourcePath),
-    defaultDestinationForAnime: (sourcePath, title, year) => service.destinationForAnime(sourcePath, title, year),
+    defaultDestinationForAnime: (sourcePath, title, year, kind) => service.destinationForAnime(sourcePath, title, year, kind),
     scan: (sourcePath, destinationPath) => service.scan(sourcePath, destinationPath),
     buildOrganizationPlan: (result, aniListId) => service.buildPlan(result, aniListId),
     validateOrganizationPlan: (plan) => service.validatePlan(plan),
@@ -245,6 +248,7 @@ function readConfig(): ServerConfig {
     password,
     roots: (process.env.KAGESHELF_ROOTS ?? '/media').split(','),
     libraryPath: process.env.KAGESHELF_LIBRARY ?? '',
+    movieLibraryPath: process.env.KAGESHELF_MOVIE_LIBRARY ?? '',
     dataDir: path.resolve(process.env.KAGESHELF_DATA ?? '/config'),
     webDir: path.resolve(process.env.KAGESHELF_WEB ?? path.join(here, 'web'))
   }
@@ -281,7 +285,7 @@ const isEntryPoint = process.argv[1] && path.resolve(process.argv[1]) === fileUR
 if (isEntryPoint) {
   const config = readConfig()
   dropPrivileges(config.dataDir).then(() => startServer(config)).then(({ roots }) => {
-    console.log(`KageShelf ouvindo em http://${config.host}:${config.port} · pastas liberadas: ${roots.join(', ')}${config.libraryPath ? ` · biblioteca: ${config.libraryPath}` : ''}`)
+    console.log(`KageShelf ouvindo em http://${config.host}:${config.port} · pastas liberadas: ${roots.join(', ')}${config.libraryPath ? ` · séries: ${config.libraryPath}` : ''}${config.movieLibraryPath ? ` · filmes: ${config.movieLibraryPath}` : ''}`)
   }).catch((cause: unknown) => {
     console.error(cause instanceof Error ? cause.message : cause)
     process.exit(1)
