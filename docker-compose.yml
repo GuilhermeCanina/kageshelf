@@ -31,3 +31,23 @@ services:
       - /media/zima/Backup:ro
       - /media/zima/Documents:ro
       - /media/zima/Gallery:ro
+
+# Metadados do ZimaOS/CasaOS: com eles, o app aparece no painel com ícone e abre pela porta certa.
+x-casaos:
+  architectures:
+    - amd64
+    - arm64
+  main: kageshelf
+  author: GuilhermeCanina
+  developer: GuilhermeCanina
+  category: Utilities
+  icon: https://raw.githubusercontent.com/GuilhermeCanina/kageshelf/main/build/icons/256x256.png
+  title:
+    en_us: KageShelf
+  tagline:
+    en_us: Organizador de animes para o Jellyfin
+  description:
+    en_us: Escolha a pasta baixada e o KageShelf organiza os episódios na biblioteca do Jellyfin.
+  index: /
+  port_map: "8790"
+  scheme: http
