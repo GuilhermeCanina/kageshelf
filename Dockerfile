@@ -6,11 +6,14 @@ WORKDIR /app
 # Only the web build is needed; skip the Electron download.
 ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1
 COPY package.json package-lock.json ./
-RUN npm ci --ignore-scripts --no-audit --no-fund
+# Install scripts stay on so esbuild can recover its platform binary if the optional package fails to download.
+RUN npm ci --no-audit --no-fund && node -e "require('esbuild').transformSync('')"
 COPY . .
 RUN npm run build:server
 
 FROM node:24-alpine
+# Alpine ships empty /media/cdrom, floppy and usb; only the mounted folders should appear in the picker.
+RUN rmdir /media/* 2>/dev/null || true
 ENV NODE_ENV=production \
     PORT=8790 \
     KAGESHELF_DATA=/config \
