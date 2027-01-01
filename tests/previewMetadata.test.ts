@@ -3,6 +3,7 @@ import type { AniListAnime } from '../src/shared/anilistTypes'
 import type { EpisodeCorrection, ScanResult } from '../src/shared/types'
 import {
   aniListFolderLabel,
+  aniListLibraryKind,
   applyEpisodeCorrectionsToPreview,
   revalidatePreview,
   applyAniListMetadataToPreview,
@@ -40,6 +41,13 @@ const scanResult: ScanResult = {
 }
 
 describe('AniList-based naming preview', () => {
+  it('sends single movies to the movie library and multi-episode movies to the series library', () => {
+    expect(aniListLibraryKind({ format: 'MOVIE', episodes: 1 })).toBe('movie')
+    expect(aniListLibraryKind({ format: 'MOVIE', episodes: null })).toBe('movie')
+    expect(aniListLibraryKind({ format: 'MOVIE', episodes: 3 })).toBe('series')
+    expect(aniListLibraryKind({ format: 'TV', episodes: 12 })).toBe('series')
+  })
+
   it('uses the selected romanized title for filenames and the year for the suggested destination folder', () => {
     const result = applyAniListMetadataToPreview(scanResult, anime, '/media/raw/Sawaranaide Kotesashi-kun (2025) [Jellyfin]')
 

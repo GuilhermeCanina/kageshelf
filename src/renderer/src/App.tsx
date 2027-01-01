@@ -3,7 +3,7 @@ import { ArrowRight, FolderOpen, FolderSearch, RefreshCw } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import type { EpisodeCorrection, ExecutionHistoryEntry, ExecutionMode, ExecutionProgress, ExecutionResult, RollbackResult, ScanResult, PreviewRow, OrganizationPlan } from '../../shared/types'
 import type { AniListAnime } from '../../shared/anilistTypes'
-import { aniListYear, applyAniListMetadataToPreview, applyEpisodeCorrectionsToPreview, countPreviewRows, preferredAniListTitle, revalidatePreview } from '../../shared/previewMetadata'
+import { aniListLibraryKind, aniListYear, applyAniListMetadataToPreview, applyEpisodeCorrectionsToPreview, countPreviewRows, preferredAniListTitle, revalidatePreview } from '../../shared/previewMetadata'
 import { planBlockerMessages, planCanBeApproved, previewSignature } from '../../shared/organizationPlan'
 import { Alert, useConfirm } from './components/ui'
 import { InfoBar, Sidebar, type NavItem } from './components/Shell'
@@ -208,7 +208,7 @@ export default function App() {
               requestedSourcePath,
               preferredAniListTitle(association.anime, scanned.seriesName),
               aniListYear(association.anime),
-              association.anime.format === 'MOVIE' ? 'movie' : 'series'
+              aniListLibraryKind(association.anime)
             )
             if (!isCurrentRequest()) return
           }
@@ -509,7 +509,7 @@ export default function App() {
           requestedSourcePath,
           preferredAniListTitle(anime, requestedBaseResult.seriesName),
           aniListYear(anime),
-          anime.format === 'MOVIE' ? 'movie' : 'series'
+          aniListLibraryKind(anime)
         )
         if (analysisRequestId.current !== requestId) return
       }

@@ -22,6 +22,14 @@ export function preferredAniListTitle(anime: AniListAnime, fallback: string): st
   return safeSeriesName(candidates.find((candidate) => typeof candidate === 'string' && candidate.trim()) ?? 'Anime')
 }
 
+/**
+ * Which Jellyfin library an AniList entry belongs to. A "movie" released in several
+ * episodes (e.g. GROTESQQQUE, 3 x 35 min) only works in Jellyfin as a series.
+ */
+export function aniListLibraryKind(anime: Pick<AniListAnime, 'format' | 'episodes'>): 'series' | 'movie' {
+  return anime.format === 'MOVIE' && (anime.episodes ?? 1) <= 1 ? 'movie' : 'series'
+}
+
 export function aniListYear(anime: AniListAnime): number | null {
   const year = anime.startDate?.year ?? anime.seasonYear
   return typeof year === 'number' && Number.isInteger(year) && year >= 1900 && year <= 2200 ? year : null

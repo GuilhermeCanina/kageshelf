@@ -39,7 +39,7 @@ KageShelf can also run on a home server, such as ZimaOS, next to Jellyfin. You o
    - `PUID` and `PGID`, the owner of the downloads (needed to move them out);
    - `KAGESHELF_ROOTS`, the folders the app may see;
    - `KAGESHELF_LIBRARY`, the Jellyfin TV library folder;
-   - `KAGESHELF_MOVIE_LIBRARY`, the Jellyfin movie library folder, used when the AniList entry is a movie.
+   - `KAGESHELF_MOVIE_LIBRARY`, the Jellyfin movie library folder, used when the AniList entry is a movie. A movie with more than one episode goes to the series library.
 
    If you choose one of the libraries as the destination, KageShelf creates the title's folder inside it, for example `Filmes/BLOOD-C The Last Dark (2012)`.
 2. Start it with `docker compose up -d`, or import the file as a custom app in ZimaOS.
