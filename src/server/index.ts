@@ -87,7 +87,7 @@ export async function startServer(config: ServerConfig) {
   const folders = await createFolderRoots(config.roots)
   if (config.libraryPath) await folders.assertAllowed(config.libraryPath)
   if (config.movieLibraryPath) await folders.assertAllowed(config.movieLibraryPath)
-  const auth = createAuth(config.password)
+  const auth = createAuth(config.password, path.join(config.dataDir, 'login-sessions.json'))
   const listeners = new Set<ServerResponse>()
   let lastProgress: ExecutionProgress | null = null
 
@@ -161,15 +161,17 @@ export async function startServer(config: ServerConfig) {
       if (method === 'POST') {
         assertSameOrigin(request)
         const address = clientAddress(request)
-        const password = new URLSearchParams(await readBody(request)).get('password')
-        const session = auth.login(password, address)
+        const form = new URLSearchParams(await readBody(request))
+        const session = auth.login(form.get('password'), address, form.get('remember') === '1')
         if (!session) {
           response.writeHead(303, { Location: auth.isBlocked(address) ? '/login?erro=bloqueado' : '/login?erro=senha' })
           return void response.end()
         }
         response.writeHead(303, {
           Location: '/',
-          'Set-Cookie': `${SESSION_COOKIE}=${session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${auth.maxAgeSeconds}`
+          // Lax, not Strict: Strict would ask for the password again when the app is opened from
+          // a dashboard on another address. Commands still need a POST with the app's own header.
+          'Set-Cookie': `${SESSION_COOKIE}=${session.token}; HttpOnly; SameSite=Lax; Path=/${session.maxAgeSeconds === null ? '' : `; Max-Age=${session.maxAgeSeconds}`}`
         })
         return void response.end()
       }
@@ -178,7 +180,7 @@ export async function startServer(config: ServerConfig) {
     if (url.pathname === '/logout' && method === 'POST') {
       assertSameOrigin(request)
       auth.logout(token)
-      response.writeHead(303, { Location: '/login', 'Set-Cookie': `${SESSION_COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0` })
+      response.writeHead(303, { Location: '/login', 'Set-Cookie': `${SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0` })
       return void response.end()
     }
 

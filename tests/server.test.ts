@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -61,7 +61,7 @@ describe('createAuth', () => {
   it('issues a session only for the right password', () => {
     const auth = createAuth('segredo')
     expect(auth.login('errada', '1.1.1.1')).toBeNull()
-    const token = auth.login('segredo', '1.1.1.1')
+    const token = auth.login('segredo', '1.1.1.1')?.token
     expect(token).toBeTruthy()
     expect(auth.isValid(token!)).toBe(true)
     auth.logout(token!)
@@ -74,6 +74,32 @@ describe('createAuth', () => {
     expect(auth.isBlocked('2.2.2.2')).toBe(true)
     expect(auth.login('segredo', '2.2.2.2')).toBeNull()
     expect(auth.login('segredo', '3.3.3.3')).toBeTruthy()
+  })
+
+  it('keeps remembered logins across restarts, until logout or a password change', async () => {
+    const file = path.join(await tempDir(), 'sessions.json')
+    const first = createAuth('segredo', file)
+    const remembered = first.login('segredo', '1.1.1.1', true)!
+    const temporary = first.login('segredo', '1.1.1.1', false)!
+    expect(remembered.maxAgeSeconds).toBeGreaterThan(300 * 24 * 60 * 60)
+    expect(temporary.maxAgeSeconds).toBeNull()
+    expect(await readFile(file, 'utf8')).not.toContain(remembered.token)
+
+    expect(createAuth('outra', file).isValid(remembered.token)).toBe(false)
+    const restarted = createAuth('segredo', file)
+    expect(restarted.isValid(remembered.token)).toBe(true)
+    expect(restarted.isValid(temporary.token)).toBe(false)
+
+    restarted.logout(remembered.token)
+    expect(createAuth('segredo', file).isValid(remembered.token)).toBe(false)
+  })
+
+  it('ignores a damaged sessions file', async () => {
+    const file = path.join(await tempDir(), 'sessions.json')
+    await writeFile(file, '{quebrado')
+    const auth = createAuth('segredo', file)
+    expect(auth.isValid('x')).toBe(false)
+    expect(auth.isValid(auth.login('segredo', '1.1.1.1', true)!.token)).toBe(true)
   })
 
   it('reads the session cookie', () => {

@@ -35,7 +35,7 @@ Windows binaries are not code-signed, so Windows SmartScreen or antivirus softwa
 KageShelf can also run on a home server, such as ZimaOS, next to Jellyfin. You open it in the browser, choose the downloaded folder (with the original release names), and it organizes the series directly into the Jellyfin library on the server's disk, without copying anything over the network.
 
 1. Copy [`docker-compose.yml`](docker-compose.yml) and change:
-   - `KAGESHELF_PASSWORD`, the login password;
+   - `KAGESHELF_PASSWORD`, the login password. With **Lembrar neste navegador** checked, a browser stays signed in for a year, across restarts and updates, until you click **Sair** or change the password;
    - `PUID` and `PGID`, the owner of the downloads (needed to move them out);
    - `KAGESHELF_ROOTS`, the folders the app may see;
    - `KAGESHELF_LIBRARY`, the Jellyfin TV library folder;

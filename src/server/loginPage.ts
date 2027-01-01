@@ -22,6 +22,8 @@ export function loginPage(errorCode: string | null): string {
   label { display: grid; gap: 6px; color: #a1a1aa; font-size: 12.5px; }
   input { height: 38px; padding: 0 12px; border: 1px solid rgba(255,255,255,.1); border-radius: 9px; color: inherit; background: #1d1d21; font: inherit; }
   input:focus { border-color: #ff7a9a; outline: none; }
+  .remember { display: flex; align-items: center; gap: 8px; color: #ececef; font-size: 13px; cursor: pointer; }
+  .remember input { width: 16px; height: 16px; margin: 0; accent-color: #ff7a9a; }
   button { height: 38px; border: 0; border-radius: 9px; color: #1a0d12; background: #ff7a9a; font: inherit; font-weight: 650; cursor: pointer; }
   .error { margin: 0; color: #f2736b; font-size: 13px; }
 </style>
@@ -31,6 +33,7 @@ export function loginPage(errorCode: string | null): string {
   <div class="brand"><span class="mark">K</span>KageShelf</div>
   ${message ? `<p class="error" role="alert">${message}</p>` : ''}
   <label>Senha<input type="password" name="password" autocomplete="current-password" autofocus required></label>
+  <label class="remember"><input type="checkbox" name="remember" value="1" checked>Lembrar neste navegador</label>
   <button type="submit">Entrar</button>
 </form>
 </body>
